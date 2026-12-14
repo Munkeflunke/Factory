@@ -1,0 +1,327 @@
+{
+  "name": "Factory - Runner Dispatch (Basic B)",
+  "id": "factory-runner-dispatch-basic-b",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "d0000000-0000-4000-8000-000000000001",
+      "name": "Poll Approved every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues?state=open&labels=Approved&per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {}
+      },
+      "id": "d0000000-0000-4000-8000-000000000002",
+      "name": "Get Approved issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const states = ['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst active = $('Read runner availability').first().json.active;\nconst repository = $env.FACTORY_GITHUB_OWNER + '/' + $env.FACTORY_GITHUB_REPO;\nconst candidates = $input.all().filter(({json: issue}) =>\n  !issue.pull_request && issue.user?.login === $env.FACTORY_GITHUB_AUTHOR &&\n  issue.state === 'open' && issue.labels?.filter(l=>states.includes(l.name)).map(l=>l.name).join()==='Approved' &&\n  (!active || active.task_id === repository + '#' + issue.number)\n);\nconst next = candidates.sort((a,b) => a.json.number - b.json.number)[0];\nreturn next ? [{json:{...next.json, priorLabels:next.json.labels.map(label => label.name)}}] : [];"
+      },
+      "id": "d0000000-0000-4000-8000-000000000003",
+      "name": "Keep configured human issues",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$json.number}}/events?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {}
+      },
+      "id": "d0000000-0000-4000-8000-000000000004",
+      "name": "Get approval label events",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const author=$env.FACTORY_GITHUB_AUTHOR;\nconst issue=$('Keep configured human issues').item.json;\nconst events=$input.all().map(i=>i.json);\nif(events.length >= 100) throw new Error('Review full approval history before dispatch');\nconst relevant=events.filter(e=>(e.event==='labeled'||e.event==='unlabeled')&&e.label?.name==='Approved').sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));\nconst latest=relevant.at(-1);\nif(!latest||latest.event!=='labeled'||latest.actor?.login!==author||!latest.id||!Number.isFinite(Date.parse(latest.created_at))) return [];\nreturn [{json:{...issue,approvalEventId:String(latest.id),approvalAt:latest.created_at,branch:`issue-${issue.number}`}}];"
+      },
+      "id": "d0000000-0000-4000-8000-000000000005",
+      "name": "Verify configured human approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Verify configured human approval').item.json.number}}/comments?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {}
+      },
+      "id": "d0000000-0000-4000-8000-000000000006",
+      "name": "Get task and question comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const author=$env.FACTORY_GITHUB_AUTHOR;\nconst issue=$('Verify configured human approval').item.json;\nconst comments=$input.all().map(i=>i.json).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));\nif(comments.length>=100) throw new Error('Review full task discussion before dispatch');\nconst bot=$env.FACTORY_GITHUB_BOT||author;\nconst trustedComments=comments.filter(c=>c.user?.login===bot);\nconst refined=trustedComments.filter(c=>String(c.body||'').endsWith('<!-- factory-refined -->'));\nif(!refined.length) return [];\nconst latestRefined=refined.at(-1);\nconst approved = Date.parse(issue.approvalAt);\nconst reviewed = c => Date.parse(c.updated_at || c.created_at) <= approved;\nif (!reviewed(latestRefined)) return [];\nconst questions=trustedComments.map(c=>{const m=String(c.body||'').match(/<!-- factory-run:([0-9a-f-]{36}):question:([0-9a-f-]{36}) -->/i);\nreturn m?{comment:c,runId:m[1],questionId:m[2]}:null;}).filter(Boolean);\nconst active = $('Read runner availability').first().json.active;\nconst q = questions.find(entry => active?.status === 'waiting' &&\n  entry.runId === active.run_id && entry.questionId === active.question_id);\nconst answer=q&&comments.filter(c=>c.user?.login===author&&new Date(c.created_at)>new Date(q.comment.created_at)&&reviewed(c)&&c.body?.trim()&&!c.body.includes('<!-- factory-')).at(-1);\nif (active?.status === \"waiting\" && !answer) return [];\nconst isResume=!!(q&&answer);\nconst seed=`${issue.repository?.full_name||$env.FACTORY_GITHUB_OWNER+'/'+$env.FACTORY_GITHUB_REPO}#${issue.number}:approved:${issue.approvalEventId}`;\nlet hash=2166136261;\nfor(const ch of seed) hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;\nconst tail=BigInt(issue.approvalEventId).toString(16).padStart(24,'0').slice(-24);\nlet hex=(hash.toString(16).padStart(8,'0')+tail).slice(0,32).split('');\nhex[12]='4';\nhex[16]=((parseInt(hex[16],16)&3)|8).toString(16);\nconst runId=`${hex.slice(0,8).join('')}-${hex.slice(8,12).join('')}-${hex.slice(12,16).join('')}-${hex.slice(16,20).join('')}-${hex.slice(20).join('')}`;\nconst refinedBody=String(latestRefined.body||'');\nconst repository=`${$env.FACTORY_GITHUB_OWNER}/${$env.FACTORY_GITHUB_REPO}`;\nconst common={approval_event_id:issue.approvalEventId,task_id:`${repository}#${issue.number}`,repository,issue_number:issue.number,issue_author:issue.user.login,title:issue.title,priorLabels:issue.priorLabels,branch:issue.branch};\nif(isResume) return [{json:{...common,action:'resume',run_id:q.runId,question_id:q.questionId,answer:String(answer.body||''),comment_id:String(answer.id),answer_author:author,idempotency_key:`${q.runId}:answer:${answer.id}`}}];\nreturn [{json:{...common,action:'submit',run_id:runId,specification:refinedBody,idempotency_key:`${common.task_id}:approved:${issue.approvalEventId}`}}];"
+      },
+      "id": "d0000000-0000-4000-8000-000000000007",
+      "name": "Build idempotent task or answer request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$json.action==='resume' ? 'http://host.docker.internal:8787/v1/tasks/'+$json.run_id+'/resume' : 'http://host.docker.internal:8787/v1/tasks'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{$json.idempotency_key}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify($json.action==='resume' ? {approval_event_id:$json.approval_event_id,question_id:$json.question_id,answer:$json.answer,comment_id:$json.comment_id,answer_author:$json.answer_author} : {approval_event_id:$json.approval_event_id,task_id:$json.task_id,run_id:$json.run_id,repository:$json.repository,issue_number:$json.issue_number,issue_author:$json.issue_author,title:$json.title,specification:$json.specification})}}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "d0000000-0000-4000-8000-000000000008",
+      "name": "Submit or resume authenticated runner task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Build idempotent task or answer request').item.json.task_id.split('#').at(-1)}}/labels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify([...$('Build idempotent task or answer request').item.json.priorLabels.filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label)),'Building'])}}",
+        "options": {}
+      },
+      "id": "d0000000-0000-4000-8000-000000000009",
+      "name": "Set Building after runner accepts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Build idempotent task or answer request').item.json.task_id.split('#').at(-1)}}/comments",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify({body:`Runner accepted ${$('Build idempotent task or answer request').item.json.action} for run ${$('Build idempotent task or answer request').item.json.run_id} on branch ${$('Build idempotent task or answer request').item.json.branch}.`})}}",
+        "options": {}
+      },
+      "id": "d0000000-0000-4000-8000-000000000010",
+      "name": "Record runner acceptance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "name": "Read runner availability",
+      "id": "d0000000-0000-4000-8000-000000000011",
+      "position": [
+        220,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "http://host.docker.internal:8787/v1/active",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Poll Approved every minute": {
+      "main": [
+        [
+          {
+            "node": "Read runner availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Approved issues": {
+      "main": [
+        [
+          {
+            "node": "Keep configured human issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep configured human issues": {
+      "main": [
+        [
+          {
+            "node": "Get approval label events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get approval label events": {
+      "main": [
+        [
+          {
+            "node": "Verify configured human approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify configured human approval": {
+      "main": [
+        [
+          {
+            "node": "Get task and question comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get task and question comments": {
+      "main": [
+        [
+          {
+            "node": "Build idempotent task or answer request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build idempotent task or answer request": {
+      "main": [
+        [
+          {
+            "node": "Submit or resume authenticated runner task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit or resume authenticated runner task": {
+      "main": [
+        [
+          {
+            "node": "Set Building after runner accepts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Building after runner accepts": {
+      "main": [
+        [
+          {
+            "node": "Record runner acceptance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read runner availability": {
+      "main": [
+        [
+          {
+            "node": "Get Approved issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "d0000000-0000-4000-8000-000000000099",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

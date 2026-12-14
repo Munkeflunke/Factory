@@ -1,0 +1,4 @@
+FROM n8nio/n8n:2.44.4
+
+LABEL org.opencontainers.image.title="Factory n8n"
+LABEL org.opencontainers.image.version="2.44.4"

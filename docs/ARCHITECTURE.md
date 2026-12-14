@@ -1,0 +1,74 @@
+# Factory architecture
+
+```mermaid
+flowchart LR
+  H[Human author and reviewer] <--> GH[One GitHub repository\nissues, labels, comments, PRs]
+  N[n8n workflows\npoll, refine, dispatch, collect, track] <--> GH
+  N -->|approved task, authenticated HTTP| R[Python runner\nSQLite, queue, bounded logs]
+  R -->|issue-N workspace| C[Codex container]
+  C -->|Unix socket| G[Model gateway]
+  G -->|Responses only| O[OpenAI]
+  C -->|done / question / stuck| R
+  R -->|status and actual test output| N
+  N -->|open PR, set Your QA| GH
+  GH -->|PR merged or issue closed| N
+```
+
+## Responsibility boundaries
+
+- **GitHub** is the durable task/review record: issue spec, label state, human answer comments, and PR review.
+- **n8n** polls one repository, filters for the configured human issue author, runs the bounded refinement AI step, applies state labels, verifies the human who applied `Approved`, dispatches Basic B tasks, collects results/questions, opens PRs, and tracks merge/closure. It never approves or merges.
+- **Runner** authenticates n8n requests, admits one task, persists task/run/question/answer IDs, prepares the `issue-N` workspace, launches Codex noninteractively, enforces 30 minutes, independently runs the configured test command, pushes only the task branch using trusted credentials, and returns a durable result.
+- **Codex** receives only the specification and human answers and can change files inside its bounded task workspace. The runner strips orchestration tokens from the subprocess environment. The container runs as UID 65534 with a read-only root filesystem, a writable issue worktree, private temporary storage, a read-only socket mount and no Docker socket.
+- **Human** alone authorizes `Approved`, reviews workflow JSON before import, reviews PRs, and decides merge or close.
+
+## Basic A and Basic B
+
+Basic A uses scheduled refinement, a human-operated manual dispatch, and PR/issue tracking. The user starts the existing coding agent by hand, handles agent questions in its session, and pushes/opens the PR manually.
+
+Basic B retains refinement and PR tracking, replaces manual dispatch with an authenticated HTTP runner submission, and adds result collection. Runner results are `done`, `question`, or `stuck`; a human issue comment supplies the answer. A fresh human approval requeues the same run. A failure or 30-minute timeout goes to `Stuck`. The runner creates the branch and pushes it; n8n opens the PR and sets `Your QA`.
+
+## Approval and answer rules
+
+- Only issues authored by the configured human account enter the pipeline.
+- An `Approved` label counts only when the GitHub label event actor equals the configured human. A comment or model output is never approval.
+- A human comment on `Ready for approval` requests refinement; it does not approve.
+- A `Waiting for you` task resumes only from a new answer comment by the configured human after the recorded question. Persist the comment ID and answer for idempotent retry.
+- `Stuck` retries only after the human moves the task to `Approved`; closing drops the task.
+
+## Logs and secrets
+
+Treat n8n execution history as sensitive. Retain issue and run IDs for evaluation and redact any private content before publication. Runner SQLite records transitions and bounded agent/test output. The pull request contains the human-readable summary and independent test result. The runner and n8n authenticate as the Factory GitHub App. The runner requests a repository-specific token for publication. The shared app also gives n8n authority to request Contents access. The Codex container receives neither the signing key nor an installation token.
+
+When n8n runs in Docker, it contacts the host runner at `host.docker.internal`. Bind/firewall/auth settings must keep the service reachable only by the intended local orchestration path; do not expose an observer UI or runner publicly.
+
+## Workflow exports
+
+Keep the exports in `n8n/workflows/`. Basic A and Basic B dispatch are alternatives; do not run both dispatchers together. Leave exported workflows inactive. The user imports reviewed JSON and activates schedules manually.
+
+## Why these boundaries matter
+
+GitHub keeps decisions visible during review. A schedule works with a laptop
+behind a firewall, at the cost of up to a poll interval per transition. The
+runner returns HTTP 202 quickly so n8n does not hold a connection during
+a long build. SQLite preserves a waiting question across restarts. One slot
+makes retries easier to reason about but a waiting question also blocks the queue.
+
+The runner tests an export of tracked files in a read-only, network-disabled
+container. Existing test edits or deletions and any change under `.github/`
+trigger PR review warnings. Detection uses paths and file names. It cannot
+determine whether the tests cover the requested behavior. The Codex container uses Docker network mode `none`. Its loopback HTTP
+adapter relays requests through a per-run Unix socket to a separate gateway.
+The gateway only forwards the configured model to the OpenAI Responses
+endpoint and bounds request count and output tokens. It holds the model key.
+The runner removes both containers and the channel after each launch.
+
+## Rework and measurement
+
+Leave the PR open and give the author feedback on GitHub. On a new human
+approval the runner checks the PR head against the local branch and reads
+the configured author's discussion, inline remarks and reviews up to the
+approval time. The collector verifies the tested SHA and posts new results
+on the same PR. Workflow 03 leaves runner-marked open PRs to the collector.
+The read-only metrics command derives elapsed time and retry counts from
+GitHub events. See [the measurement rules](EVIDENCE.md).

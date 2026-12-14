@@ -1,0 +1,42 @@
+name: factory
+
+services:
+  n8n:
+    image: factory-n8n:2.44.4
+    build:
+      context: .
+      dockerfile: Dockerfile.n8n
+    container_name: factory-n8n
+    restart: unless-stopped
+    ports:
+      # n8n UI and REST API share one TCP port. Expose it to this PC only.
+      - "127.0.0.1:${FACTORY_N8N_PORT:-5680}:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      N8N_EDITOR_BASE_URL: http://localhost:${FACTORY_N8N_PORT:-5680}/
+      WEBHOOK_URL: http://localhost:${FACTORY_N8N_PORT:-5680}/
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_RUNNERS_ENABLED: "true"
+      # The workflows use only the non-secret FACTORY_* values below in Code nodes.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      FACTORY_GITHUB_OWNER: ${FACTORY_GITHUB_OWNER:-}
+      FACTORY_GITHUB_REPO: ${FACTORY_GITHUB_REPO:-}
+      FACTORY_GITHUB_AUTHOR: ${FACTORY_GITHUB_AUTHOR:-}
+      FACTORY_GITHUB_BOT: ${FACTORY_GITHUB_BOT:-}
+      FACTORY_REFINEMENT_MODEL: ${FACTORY_REFINEMENT_MODEL:-gpt-4.1-mini}
+      GENERIC_TIMEZONE: Europe/Copenhagen
+      TZ: Europe/Copenhagen
+    volumes:
+      - factory_n8n_data:/home/node/.n8n
+
+volumes:
+  factory_n8n_data:
+    # Keep the original instance across checkout names and container rebuilds.
+    name: factory_factory_n8n_data
+    external: true

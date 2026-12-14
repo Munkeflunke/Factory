@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+.git
+**/__pycache__
+**/*.py[cod]
+**/*.db
+**/node_modules
