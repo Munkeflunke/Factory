@@ -226,15 +226,18 @@ class ChessGame:
                 nc = col + dc
                 nr = row + direction
                 if 0 <= nr < 8 and 0 <= nc < 8:
-                    target = self.board[nr][nc]
-                    if target and target[0] != color:
-                        if nr in (0, 7):
-                            for promo in ("queen", "rook", "bishop", "knight"):
-                                moves.append(Move((row, col), (nr, nc), promo))
-                        else:
-                            moves.append(Move((row, col), (nr, nc)))
-                    elif self.en_passant_target == (nr, nc):
+                    if attacks_only:
                         moves.append(Move((row, col), (nr, nc)))
+                    else:
+                        target = self.board[nr][nc]
+                        if target and target[0] != color:
+                            if nr in (0, 7):
+                                for promo in ("queen", "rook", "bishop", "knight"):
+                                    moves.append(Move((row, col), (nr, nc), promo))
+                            else:
+                                moves.append(Move((row, col), (nr, nc)))
+                        elif self.en_passant_target == (nr, nc):
+                            moves.append(Move((row, col), (nr, nc)))
         elif kind == "knight":
             for dr, dc in ((2, 1), (2, -1), (-2, 1), (-2, -1), (1, 2), (1, -2), (-1, 2), (-1, -2)):
                 nr, nc = row + dr, col + dc
@@ -271,13 +274,14 @@ class ChessGame:
                             moves.append(Move((row, col), (nr, nc)))
             if not attacks_only and not self.in_check(color):
                 back_rank = 7 if color == "white" else 0
+                enemy = "black" if color == "white" else "white"
                 if row == back_rank and col == 4:
                     if self.castling_rights[color]["K"] and self.board[back_rank][5] is None and self.board[back_rank][6] is None:
-                        if not self._square_attacked(back_rank, 5, "black" if color == "white" else "white") and not self._square_attacked(back_rank, 6, "black" if color == "white" else "white"):
+                        if not self._square_attacked(back_rank, 5, enemy) and not self._square_attacked(back_rank, 6, enemy):
                             if self.board[back_rank][7] == (color, "rook"):
                                 moves.append(Move((row, col), (back_rank, 6)))
                     if self.castling_rights[color]["Q"] and self.board[back_rank][1] is None and self.board[back_rank][2] is None and self.board[back_rank][3] is None:
-                        if not self._square_attacked(back_rank, 3, "black" if color == "white" else "white") and not self._square_attacked(back_rank, 2, "black" if color == "white" else "white"):
+                        if not self._square_attacked(back_rank, 3, enemy) and not self._square_attacked(back_rank, 2, enemy):
                             if self.board[back_rank][0] == (color, "rook"):
                                 moves.append(Move((row, col), (back_rank, 2)))
         return moves

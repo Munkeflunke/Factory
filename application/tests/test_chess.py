@@ -40,6 +40,48 @@ class ChessRulesTests(unittest.TestCase):
         self.assertEqual(self.game.board[7][6], ('white', 'king'))
         self.assertEqual(self.game.board[7][5], ('white', 'rook'))
 
+
+    def test_castling_blocked_by_attacked_path_square_white_kingside(self):
+        self.clear_board()
+        self.game.board[7][4] = ('white', 'king')
+        self.game.board[7][7] = ('white', 'rook')
+        self.game.board[0][4] = ('black', 'king')
+        self.game.board[6][5] = ('black', 'pawn')
+        self.assertFalse(any(m.end == (7, 6) for m in self.game.legal_moves_from(7, 4)))
+        with self.assertRaises(ChessError):
+            self.game.move((7, 4), (7, 6))
+
+    def test_castling_blocked_by_attacked_path_square_white_queenside(self):
+        self.clear_board()
+        self.game.board[7][4] = ('white', 'king')
+        self.game.board[7][0] = ('white', 'rook')
+        self.game.board[0][4] = ('black', 'king')
+        self.game.board[6][3] = ('black', 'pawn')
+        self.assertFalse(any(m.end == (7, 2) for m in self.game.legal_moves_from(7, 4)))
+        with self.assertRaises(ChessError):
+            self.game.move((7, 4), (7, 2))
+
+    def test_castling_blocked_by_attacked_path_square_black_kingside(self):
+        self.clear_board()
+        self.game.board[0][4] = ('black', 'king')
+        self.game.board[0][7] = ('black', 'rook')
+        self.game.board[7][4] = ('white', 'king')
+        self.game.board[1][5] = ('white', 'pawn')
+        self.game.turn = 'black'
+        self.assertFalse(any(m.end == (0, 6) for m in self.game.legal_moves_from(0, 4)))
+        with self.assertRaises(ChessError):
+            self.game.move((0, 4), (0, 6))
+
+    def test_castling_blocked_by_attacked_path_square_black_queenside(self):
+        self.clear_board()
+        self.game.board[0][4] = ('black', 'king')
+        self.game.board[0][0] = ('black', 'rook')
+        self.game.board[7][4] = ('white', 'king')
+        self.game.board[1][3] = ('white', 'pawn')
+        self.game.turn = 'black'
+        self.assertFalse(any(m.end == (0, 2) for m in self.game.legal_moves_from(0, 4)))
+        with self.assertRaises(ChessError):
+            self.game.move((0, 4), (0, 2))
     def test_en_passant(self):
         self.clear_board()
         self.game.board[7][4] = ('white', 'king')
