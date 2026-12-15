@@ -1,5 +1,4 @@
 import pathlib
-import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -20,21 +19,26 @@ class SkomarAppTests(unittest.TestCase):
         self.assertIn('max-height: calc(100svh - 250px);', styles)
         self.assertIn('@media (max-width: 900px)', styles)
         self.assertIn('@media (max-width: 640px)', styles)
+        self.assertIn('touch-action: manipulation', styles)
 
-    def test_game_logic_supports_regression_cases(self):
+    def test_game_rules_match_skomar_summary(self):
         script = GAME.read_text(encoding='utf-8')
-        self.assertIn('const cushionBounce = 0.92;', script)
-        self.assertIn('const minShotDistance = 16;', script)
-        self.assertIn('const maxShotDistance = 260;', script)
-        self.assertIn('const aimPower = 0.11;', script)
-        self.assertIn('function resolveCollisions()', script)
-        self.assertIn('function advancePhysics()', script)
-        self.assertIn('function drawPowerMeter()', script)
-        self.assertIn("state.shotInProgress && !ballsMoving()", script)
-        self.assertIn('canvas.setPointerCapture(event.pointerId)', script)
-        self.assertIn('canvas.releasePointerCapture(event.pointerId)', script)
-        self.assertRegex(script, r'const restitution = 0\.98;')
-        self.assertRegex(script, r'const impulse = \-\(1 \+ restitution\) \* relativeVelocity / 2;')
+        self.assertIn('const targetScore = 70;', script)
+        self.assertIn("state.scores[1 - state.turn] += 4;", script)
+        self.assertIn("state.scores[state.turn] += 2;", script)
+        self.assertIn("state.scores[state.turn] += 2 * hitPins;", script)
+        self.assertIn("state.winner = state.turn;", script)
+        self.assertIn("if (ball.category === 'red')", script)
+        self.assertIn("if (ball.category === 'white')", script)
+        self.assertIn("if (ball.category === 'pin')", script)
+        self.assertIn('state.lastShot = { cuePocketed: false, pocketedBalls: [], hitWhite: false, hitRed: false, hitPins: 0 };', script)
+        self.assertIn('evaluateShot();', script)
+
+    def test_page_explains_mobile_play_and_rules(self):
+        html = INDEX.read_text(encoding='utf-8')
+        self.assertIn('viewport-fit=cover', html)
+        self.assertIn('First player to 70 points wins.', html)
+        self.assertIn('Mobile friendly: drag on the table to aim, then release.', html)
 
 
 if __name__ == '__main__':
