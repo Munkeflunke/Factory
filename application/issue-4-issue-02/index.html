@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Skomar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div>
+        <h1>Skomar</h1>
+        <p>Two-player billiard-style tabletop challenge.</p>
+      </div>
+      <div class="scoreboard" aria-live="polite">
+        <div><span>Player 1</span><strong id="score-1">0</strong></div>
+        <div><span>Player 2</span><strong id="score-2">0</strong></div>
+        <div><span>Turn</span><strong id="turn-indicator">Player 1</strong></div>
+      </div>
+    </header>
+
+    <section class="game-layout">
+      <div class="table-frame">
+        <canvas id="table" width="900" height="560" aria-label="Skomar billiard table" role="img"></canvas>
+        <div class="hud">
+          <div id="message">Drag from the cue ball to aim. Release to shoot.</div>
+          <button id="reset" type="button">Reset game</button>
+        </div>
+      </div>
+
+      <aside class="rules">
+        <h2>How to play</h2>
+        <ul>
+          <li>Players alternate turns and only the active player may shoot.</li>
+          <li>Score by sinking balls into any pocket. The cue ball must stay on the table.</li>
+          <li>If you pocket the cue ball, your turn ends and the next player gets ball-in-hand at center.</li>
+          <li>First player to reach the target score wins.</li>
+        </ul>
+        <p class="mobile-note">Mobile friendly: drag on the table to aim, then release.</p>
+      </aside>
+    </section>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
