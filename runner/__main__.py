@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+import sys
 
 from .config import load_config
 from .service import RunnerConfig, create_server
@@ -12,6 +12,10 @@ from .worker import TaskWorker, WorkerConfig
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["serve"]:
+        from .first_task import main as serve_factory
+        serve_factory(sys.argv[2:], unified=True)
+        return
     config = load_config()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     store = TaskStore(config.data_path / "runner.sqlite3")

@@ -83,7 +83,7 @@ def load_config() -> AppConfig:
         base_ref=base_ref,
         model_key=os.environ.get("OPENAI_API_KEY", ""),
         model=os.environ.get("FACTORY_AGENT_MODEL", "gpt-5.4-mini"),
-        request_limit=_integer("FACTORY_MODEL_REQUEST_LIMIT", 12, 30),
+        request_limit=_integer("FACTORY_MODEL_REQUEST_LIMIT", 60, 100),
         test_command=_command("FACTORY_ACCEPTANCE_COMMAND", ["python", "-m", "unittest", "discover", "-s", "application/tests", "-v"]),
         agent_timeout_seconds=_integer("FACTORY_AGENT_TIMEOUT_SECONDS", 1800, 1800),
         test_timeout_seconds=_integer("FACTORY_TEST_TIMEOUT_SECONDS", 600, 1800),

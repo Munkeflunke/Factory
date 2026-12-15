@@ -11,7 +11,7 @@ The user problem.
 ## Constraints
 Scope, compatibility and exclusions.
 ## Acceptance criteria
-Use Markdown checkboxes starting with `- [ ] `. Give the action or command and expected result.
+Write 1 to 12 separate lines starting with `- [ ] `. Give one observable action or command and its expected result per line. Include boundary cases. Keep each line under 800 characters and omit URLs and nested lists.
 ## Open questions
 Blocking decisions or None.
 ## Dependencies

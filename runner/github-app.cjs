@@ -28,7 +28,7 @@ async function github(path, token, body) {
   return response.json();
 }
 
-async function issueToken(verifyScope = false) {
+async function issueToken(verifyScope = false, readOnly = false) {
   const now = Math.floor(Date.now()/1000);
   const encode = obj => Buffer.from(JSON.stringify(obj)).toString("base64url");
   const payload = encode({alg:"RS256",typ:"JWT"}) + "." +
@@ -48,15 +48,21 @@ async function issueToken(verifyScope = false) {
     return scope.repositories[0].full_name;
   }
   const result = await github(path+"/access_tokens",jwt,{
-    repositories:["Factory"],permissions:{contents:"write"}
+    repositories:["Factory"],permissions:readOnly ? {issues:"read",pull_requests:"read"} : {contents:"write"}
   });
   assert.equal(result.repositories.length,1);
   assert.equal(result.repositories[0].full_name,"Munkeflunke/Factory");
-  assert.equal(result.permissions.contents,"write");
+  if (readOnly) {
+    assert.equal(result.permissions.issues,"read");
+    assert.equal(result.permissions.pull_requests,"read");
+    assert.ok(!Object.values(result.permissions).includes("write"));
+  } else {
+    assert.equal(result.permissions.contents,"write");
+  }
   assert.ok(result.token);
   return result.token;
 }
 module.exports = {readKey,issueToken,github};
 if (require.main === module && !process.stdout.isTTY && process.argv[2] === "--runner-pipe") {
-  issueToken().then(token => process.stdout.write(token)).catch(() => {process.exitCode=1;});
+  issueToken(false, process.argv[3] === "--read-only").then(token => process.stdout.write(token)).catch(() => {process.exitCode=1;});
 }

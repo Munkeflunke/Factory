@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import logging
+import subprocess
 import re
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
+from pathlib import Path
+from .github import failure_delivery, reviewed_feedback
+from .review import step
 from urllib.parse import parse_qs, urlsplit
 
 from .store import Busy, Conflict, TaskStore
@@ -28,6 +33,54 @@ class RunnerConfig:
     token: str
     repository: str
     author: str
+    repository_path: Path | None = None
+    review_limit: int | None = None
+    review_only: bool = False
+    review_digest: str | None = None
+    build_digest: str | None = None
+    enable_first_build: bool = False
+    offer_fix: bool = False
+    continuation: str | None = None
+    issue_limit: int = 1
+    launch_limit: int = 1
+    base_branch: str = "main"
+
+
+def verified_failure(store, config, row):
+    payload = store.payload(row["run_id"])
+    if (payload["repository"].casefold() != config.repository.casefold()
+            or payload["issue_author"] != config.author):
+        raise Conflict("Failure outside configured repository or author")
+    try:
+        return failure_delivery(payload, row)
+    except (RuntimeError, ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
+        raise Conflict("GitHub failure delivery could not be verified. Result retained.") from exc
+
+
+def admit_task(store, config, payload, key):
+    if not config.build_digest:
+        return store.submit(payload, key)
+    if payload["issue_number"] not in store.authorized_issues(config.repository, config.issue_limit):
+        raise Conflict("Outside authorized issue scope")
+    if config.continuation == payload["approval_event_id"]:
+        return store.retry(payload)
+    if config.launch_limit > 1 and store.continues_stuck(payload, key):
+        return store.retry(payload, config.launch_limit)
+    verified = None
+    if config.offer_fix:
+        candidate = store.correction_context(payload, key)
+        if candidate:
+            head, fix = candidate
+            try:
+                if fix:
+                    feedback = reviewed_feedback(dict(payload, review_fix=fix), head, base=config.base_branch)
+                    verified = dict(fix, feedback=feedback)
+                else:
+                    verified = reviewed_feedback(payload, head, human_request=True, base=config.base_branch)
+            except (RuntimeError, OSError, KeyError, ValueError) as exc:
+                raise Conflict("Could not verify the current PR, feedback and approval") from exc
+    return store.submit(payload, key, first_only=True, allow_fix=config.offer_fix, verified=verified,
+                        issue_limit=config.issue_limit)
 
 
 def validate_submission(payload: dict, repository: str, author: str) -> dict:
@@ -67,7 +120,13 @@ def create_server(
     on_submit: Callable[[], None] | None = None,
     address: tuple[str, int] = ("127.0.0.1", 8787),
 ) -> ThreadingHTTPServer:
-    if len(config.token.encode("utf-8")) < 32:
+    if config.build_digest is not None:
+        if config.review_only or config.review_digest or config.token or not re.fullmatch("[a-f0-9]{64}", config.build_digest):
+            raise ValueError("Invalid Basic B verifier")
+    elif config.review_digest is not None:
+        if not config.review_only or config.token or not re.fullmatch("[a-f0-9]{64}", config.review_digest):
+            raise ValueError("Invalid review-only verifier")
+    elif len(config.token.encode("utf-8")) < 32:
         raise ValueError("FACTORY_RUNNER_TOKEN must contain at least 32 characters")
     if not config.repository or "/" not in config.repository:
         raise ValueError("FACTORY_GITHUB_OWNER and FACTORY_GITHUB_REPO must be configured")
@@ -92,7 +151,13 @@ def create_server(
         def _authorized(self) -> bool:
             header = self.headers.get("Authorization", "")
             supplied = header[7:] if header.startswith("Bearer ") else ""
-            if not hmac.compare_digest(supplied.encode("utf-8"), config.token.encode("utf-8")):
+            verifier = config.review_digest or config.build_digest
+            if verifier is not None:
+                digest = hashlib.sha256(supplied.encode("utf-8")).hexdigest()
+                valid = bool(supplied) and hmac.compare_digest(digest, verifier)
+            else:
+                valid = hmac.compare_digest(supplied.encode("utf-8"), config.token.encode("utf-8"))
+            if not valid:
                 self._send(401, {"error": "unauthorized"})
                 return False
             return True
@@ -113,13 +178,28 @@ def create_server(
             if not self._authorized():
                 return
             parsed = urlsplit(self.path)
+            if config.review_only:
+                self._send(403, {"error": "Runner is in review-only mode"})
+                return
             if parsed.path == "/v1/active":
-                self._send(200, {"active": store.active_run()})
+                status = {"active": store.active_run()}
+                if config.build_digest:
+                    status.update(issue=store.first_issue(config.repository),
+                                  issues=store.authorized_issues(config.repository, config.issue_limit),
+                                  build_enabled=config.enable_first_build)
+                self._send(200, status)
                 return
             if parsed.path == "/v1/results":
                 query = parse_qs(parsed.query)
                 if query.get("pending") == ["1"]:
-                    self._send(200, store.pending_result())
+                    pending = store.pending_result()
+                    if pending and pending[0]["status"] == "stuck":
+                        try:
+                            pending[0]["delivery"] = verified_failure(store, config, pending[0])
+                        except Conflict as exc:
+                            self._send(409, {"error": str(exc)})
+                            return
+                    self._send(200, pending)
                     return
                 since = query.get("since", [""])[0]
                 self._send(200, store.results_since(since))
@@ -139,10 +219,39 @@ def create_server(
             parsed = urlsplit(self.path)
             try:
                 body = self._body()
+                review = re.fullmatch(r"/v1/reviews/(prepare|render|receipt)", parsed.path)
+                if review and config.review_only:
+                    self._send(200, step(store, config, review.group(1), body))
+                    return
+                if config.review_only:
+                    self._send(403, {"error": "Runner is in review-only mode"})
+                    return
+                if parsed.path == "/v1/refinements/first" and config.build_digest:
+                    number = body.get("number")
+                    if (type(number) is not int or not 1 <= number <= 2**53 - 1
+                            or body.get("repository") != config.repository or body.get("author") != config.author
+                            or body.get("model") != "gpt-4.1-mini"):
+                        raise ValidationError("Invalid refinement scope")
+                    self._send(200, {"reserved": store.reserve_first_issue(config.repository, number, config.issue_limit)})
+                    return
+                if config.build_digest and (not config.enable_first_build or
+                        (parsed.path.endswith("/resume") and
+                         config.launch_limit < 2 and
+                         (not config.continuation or config.continuation != body.get("approval_event_id")))):
+                    raise ValidationError("No build or resume authorized")
                 if parsed.path == "/v1/results/ack":
                     if not RUN_ID.fullmatch(str(body.get("run_id", ""))) or not isinstance(body.get("updated_at"), str):
                         raise ValueError("A result receipt requires run_id and updated_at")
-                    store.acknowledge(body["run_id"], body["updated_at"])
+                    row = store.get(body["run_id"])
+                    if row["updated_at"] != body["updated_at"] or not row["result"]:
+                        raise Conflict("Result changed during collection")
+                    outcome = "delivered"
+                    if row["status"] == "stuck":
+                        delivery = verified_failure(store, config, row)
+                        if delivery["action"] not in ("delivered", "superseded"):
+                            raise Conflict("Stuck label and matching failure comment not confirmed")
+                        outcome = delivery.get("reason", "delivered")
+                    store.acknowledge(body["run_id"], body["updated_at"], outcome)
                     self._send(200, {"ok": True})
                     return
                 if parsed.path == "/v1/tasks":
@@ -150,7 +259,7 @@ def create_server(
                     key = self.headers.get("Idempotency-Key", "")
                     if not key or len(key) > 200:
                         raise ValueError("A valid Idempotency-Key header is required")
-                    result = store.submit(payload, key)
+                    result = admit_task(store, config, payload, key)
                     if on_submit:
                         on_submit()
                     self._send(202, result)
@@ -164,7 +273,14 @@ def create_server(
                         raise ValidationError("Answer author is not configured for this runner")
                     if not re.fullmatch(r"[1-9][0-9]{0,20}", body["approval_event_id"]):
                         raise ValidationError("Approval event ID required")
-                    result = store.resume(match.group(1), str(body["question_id"]), str(body["answer"]), str(body["comment_id"]), body["approval_event_id"])
+                    if config.build_digest:
+                        task = store.payload(match.group(1))
+                        if (task["repository"] != config.repository or task["issue_author"] != config.author
+                                or task["issue_number"] not in store.authorized_issues(config.repository, config.issue_limit)):
+                            raise ValidationError("Resume outside authorized issue")
+                    result = store.resume(match.group(1), str(body["question_id"]), str(body["answer"]), str(body["comment_id"]), body["approval_event_id"],
+                                          None if not config.build_digest or config.continuation == body["approval_event_id"]
+                                          else config.launch_limit)
                     if on_submit:
                         on_submit()
                     self._send(202, result)

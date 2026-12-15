@@ -41,7 +41,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const states = ['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst active = $('Read runner availability').first().json.active;\nconst repository = $env.FACTORY_GITHUB_OWNER + '/' + $env.FACTORY_GITHUB_REPO;\nconst candidates = $input.all().filter(({json: issue}) =>\n  !issue.pull_request && issue.user?.login === $env.FACTORY_GITHUB_AUTHOR &&\n  issue.state === 'open' && issue.labels?.filter(l=>states.includes(l.name)).map(l=>l.name).join()==='Approved' &&\n  (!active || active.task_id === repository + '#' + issue.number)\n);\nconst next = candidates.sort((a,b) => a.json.number - b.json.number)[0];\nreturn next ? [{json:{...next.json, priorLabels:next.json.labels.map(label => label.name)}}] : [];"
+        "jsCode": "const scope=$('Read runner availability').first().json;\nconst bounded=$env.FACTORY_FIRST_TASK_ONLY==='1';\nconst states = ['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst active = $('Read runner availability').first().json.active;\nconst repository = $env.FACTORY_GITHUB_OWNER + '/' + $env.FACTORY_GITHUB_REPO;\nconst candidates = $input.all().filter(({json: issue}) =>\n  (!bounded || (scope.build_enabled===true && (scope.issues ?? [scope.issue]).includes(issue.number))) && !issue.pull_request && issue.user?.login === $env.FACTORY_GITHUB_AUTHOR &&\n  issue.state === 'open' && issue.labels?.filter(l=>states.includes(l.name)).map(l=>l.name).join()==='Approved' &&\n  (!active || active.task_id === repository + '#' + issue.number)\n);\nconst next = candidates.sort((a,b) => a.json.number - b.json.number)[0];\nreturn next ? [{json:{...next.json, priorLabels:next.json.labels.map(label => label.name)}}] : [];"
       },
       "id": "d0000000-0000-4000-8000-000000000003",
       "name": "Keep configured human issues",
@@ -131,7 +131,7 @@
         "specifyBody": "json",
         "jsonBody": "={{JSON.stringify($json.action==='resume' ? {approval_event_id:$json.approval_event_id,question_id:$json.question_id,answer:$json.answer,comment_id:$json.comment_id,answer_author:$json.answer_author} : {approval_event_id:$json.approval_event_id,task_id:$json.task_id,run_id:$json.run_id,repository:$json.repository,issue_number:$json.issue_number,issue_author:$json.issue_author,title:$json.title,specification:$json.specification})}}",
         "options": {
-          "timeout": 10000
+          "timeout": 60000
         }
       },
       "id": "d0000000-0000-4000-8000-000000000008",
@@ -146,12 +146,12 @@
     {
       "parameters": {
         "method": "PUT",
-        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Build idempotent task or answer request').item.json.task_id.split('#').at(-1)}}/labels",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Build idempotent task or answer request').first().json.issue_number}}/labels",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "githubAppApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{JSON.stringify([...$('Build idempotent task or answer request').item.json.priorLabels.filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label)),'Building'])}}",
+        "jsonBody": "={{JSON.stringify($json.labels)}}",
         "options": {}
       },
       "id": "d0000000-0000-4000-8000-000000000009",
@@ -159,19 +159,19 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1980,
+        2420,
         0
       ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Build idempotent task or answer request').item.json.task_id.split('#').at(-1)}}/comments",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Build idempotent task or answer request').first().json.issue_number}}/comments",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "githubAppApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{JSON.stringify({body:`Runner accepted ${$('Build idempotent task or answer request').item.json.action} for run ${$('Build idempotent task or answer request').item.json.run_id} on branch ${$('Build idempotent task or answer request').item.json.branch}.`})}}",
+        "jsonBody": "={{JSON.stringify({body:`Runner accepted ${$('Build idempotent task or answer request').first().json.action} for run ${$('Submit or resume authenticated runner task').first().json.run_id} on branch ${$('Build idempotent task or answer request').first().json.branch}.`})}}",
         "options": {}
       },
       "id": "d0000000-0000-4000-8000-000000000010",
@@ -179,7 +179,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2200,
+        2860,
         0
       ],
       "executeOnce": true
@@ -201,6 +201,49 @@
           "timeout": 10000
         }
       }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Build idempotent task or answer request').first().json.issue_number}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {}
+      },
+      "id": "37875e64-45d9-4c52-8735-97996e30b1d3",
+      "name": "Refresh approved issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const task=$('Build idempotent task or answer request').first().json;\nconst accepted=$('Submit or resume authenticated runner task').first().json;\nif(accepted.task_id!==task.task_id || !accepted.run_id || (task.action==='resume' && accepted.run_id!==task.run_id))\n  throw new Error('Runner acceptance mismatch');\n// A replay of an already failed run belongs to 05, even if Building was never applied.\nif(accepted.status==='stuck') return [];\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst labels=$json.labels.map(l=>l.name);\nif($json.state!=='open'||$json.pull_request||$json.user?.login!==$env.FACTORY_GITHUB_AUTHOR||\n   $json.number!==task.issue_number||labels.filter(l=>states.includes(l)).join()!=='Approved')\n  throw new Error('Issue changed after dispatch. Preserve human decision.');\nreturn [{json:{labels:[...labels.filter(l=>!states.includes(l)),'Building']}}];"
+      },
+      "id": "686f9183-e166-43d1-9d2e-5e013baf5f07",
+      "name": "Require current human issue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const accepted=$('Submit or resume authenticated runner task').first().json;\nif(accepted.status==='stuck') return [];\nreturn [{json:accepted}];"
+      },
+      "id": "fb87b94d-e8db-4e2a-a223-47efc36baec7",
+      "name": "Skip duplicate acceptance on recovery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ]
     }
   ],
   "connections": {
@@ -285,7 +328,7 @@
       "main": [
         [
           {
-            "node": "Set Building after runner accepts",
+            "node": "Refresh approved issue",
             "type": "main",
             "index": 0
           }
@@ -296,7 +339,7 @@
       "main": [
         [
           {
-            "node": "Record runner acceptance",
+            "node": "Skip duplicate acceptance on recovery",
             "type": "main",
             "index": 0
           }
@@ -313,13 +356,46 @@
           }
         ]
       ]
+    },
+    "Refresh approved issue": {
+      "main": [
+        [
+          {
+            "node": "Require current human issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require current human issue": {
+      "main": [
+        [
+          {
+            "node": "Set Building after runner accepts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip duplicate acceptance on recovery": {
+      "main": [
+        [
+          {
+            "node": "Record runner acceptance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "d0000000-0000-4000-8000-000000000099",
+  "versionId": "c834d9dd-7e3c-4a6d-a2c3-cd03eceda9b4",
   "meta": {
     "templateCredsSetupCompleted": false
   },

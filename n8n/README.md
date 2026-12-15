@@ -82,22 +82,37 @@ manual execution. Basic A and Basic B dispatchers are alternatives; never
 activate both. The issue author must apply `Approved`; comments do not approve.
 Review every PR; no workflow merges it.
 
-## Refinement failures
+## Optional workflow 06
 
-Each Responses request has a 60-second timeout, at most three attempts and
-five seconds between failed attempts. It requests a strict three-field JSON
-schema and validates the response before posting it. This short retry window
-does not follow a longer `Retry-After`.
-See [n8n rate limit handling](https://docs.n8n.io/integrations/builtin/rate-limits/)
-and [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+[Advisory PR review](../docs/REVIEW.md) is a separate inactive Basic B
+workflow. FACTORY_REVIEW_MODEL defaults to empty. Review the credential
+bindings, evidence limits and duplicate handling before enabling it.
 
-If a request exhausts its retries or its output fails validation, inspect the
-failed execution in n8n. The issue stays in `Refining` for review. After fixing
-the cause, check whether a valid specification comment was already published.
-Restore `Ideas` for an initial refinement, or restore `Ready for approval`
-and post a fresh discussion comment to retry a revision. Replace the old
-state label and retain any unrelated labels. Apply `Approved` only after
-reviewing the resulting specification.
+## First live task and refinement failures
+
+The one-task deployment defaults to `FACTORY_FIRST_TASK_ONLY=1`. Only set it to
+`0` for a separately authorized unrestricted refinement or Basic A setup.
+Use the same
+non-secret Compose configuration on every recreation. Bind the dedicated
+Basic B Header Auth credential to the trusted runner routes on 8787 in
+01, 03, 04 and 05. Workflow 06 uses a separate review credential on 8788.
+See [runner setup](../runner/README.md). Leave manual dispatcher 02 inactive.
+
+01 selects the oldest eligible Ideas issue by the configured human and
+requires a durable runner reservation before changing labels. The initial
+model request runs once, even when the label API returns multiple items.
+Both refinement paths use a 60-second timeout and no automatic retries.
+Responses must pass the template and structured output checks. In one-task
+mode further discussion does not invoke another model call.
+
+If a request or validation fails, inspect the issue and the execution.
+A reservation survives failure. Do not clear the database or replay an
+individual node. Reconcile any published comments and provider usage
+before authorizing further work. Only the configured human can replace
+`Ready for approval` with `Approved`. Keep unrelated labels. A comment
+alone never starts coding. 03 limits its writes to the reserved issue
+and 04 checks the runner's build permission. One new human authorization
+is required for any further paid launch, including question resumes.
 
 ## Basic B runner network
 

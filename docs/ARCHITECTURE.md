@@ -12,6 +12,10 @@ flowchart LR
   R -->|status and actual test output| N
   N -->|open PR, set Your QA| GH
   GH -->|PR merged or issue closed| N
+  N -->|06 checks tested SHA on port 8788| R
+  R -->|Validated evidence and structured request| N
+  N -->|Bounded refinement and advisory review| O
+  N -->|Advisory comment only| GH
 ```
 
 ## Responsibility boundaries
@@ -28,6 +32,16 @@ Basic A uses scheduled refinement, a human-operated manual dispatch, and PR/issu
 
 Basic B retains refinement and PR tracking, replaces manual dispatch with an authenticated HTTP runner submission, and adds result collection. Runner results are `done`, `question`, or `stuck`; a human issue comment supplies the answer. A fresh human approval requeues the same run. A failure or 30-minute timeout goes to `Stuck`. The runner creates the branch and pushes it; n8n opens the PR and sets `Your QA`.
 
+## First-task deployment
+
+The [one-task runner](../runner/README.md#dedicated-first-task-runner) uses
+a persistent reservation before refinement. It restricts dispatch and issue
+tracking to that issue. The same process checks the exact tested commit through a
+review-only endpoint. Both endpoints share the database and one coding
+worker. See [the combined startup command](../runner/README.md#one-factory-runner). This mode limits the first live run to one build and one advisory
+review. Questions, retries and later issues require a new authorization.
+The regular Basic B flow below describes the general protocol.
+
 ## Approval and answer rules
 
 - Only issues authored by the configured human account enter the pipeline.
@@ -37,6 +51,8 @@ Basic B retains refinement and PR tracking, replaces manual dispatch with an aut
 - `Stuck` retries only after the human moves the task to `Approved`; closing drops the task.
 
 ## Logs and secrets
+
+See [private file traces and optional workflow 06](REVIEW.md) for coverage and limitations.
 
 Treat n8n execution history as sensitive. Retain issue and run IDs for evaluation and redact any private content before publication. Runner SQLite records transitions and bounded agent/test output. The pull request contains the human-readable summary and independent test result. The runner and n8n authenticate as the Factory GitHub App. The runner requests a repository-specific token for publication. The shared app also gives n8n authority to request Contents access. The Codex container receives neither the signing key nor an installation token.
 
@@ -64,6 +80,12 @@ endpoint and bounds request count and output tokens. It holds the model key.
 The runner removes both containers and the channel after each launch.
 
 ## Rework and measurement
+
+Workflow 05 checks existing bot receipts before publishing evidence, then
+rereads the issue before moving Building to Your QA. GitHub reads and writes
+are separate requests so a last-moment label change can still race the write.
+Workflow 06 is advisory. A human can request a correction on the same PR
+even when the AI has no findings. See [review and recovery](REVIEW.md).
 
 Leave the PR open and give the author feedback on GitHub. On a new human
 approval the runner checks the PR head against the local branch and reads

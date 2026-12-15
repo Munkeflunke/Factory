@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import re
 import socket
 import socketserver
 import sys
@@ -12,6 +13,8 @@ from pathlib import Path
 SOCKET = "/channel/responses.sock"
 MAX_BODY = 4 * 1024 * 1024
 MAX_REPLY = 16 * 1024 * 1024
+RETRY_STATUS = {429, 500, 502, 503, 504}
+RETRY_DELAYS = (2, 8, 20)
 
 
 class UnixHTTP(http.client.HTTPConnection):
@@ -25,6 +28,22 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def audit(self, event):
+        # The trusted gateway emits only bounded counters and categories.
+        if isinstance(self.server, socketserver.UnixStreamServer) and self.server.audit_left:
+            self.server.audit_left -= 1
+            print(event, flush=True)
+
+    def audit_error(self, result):
+        """Record OpenAI's short error code, never its message."""
+        try:
+            error = json.loads(result.read(65536))["error"]
+            code = error.get("code") or error.get("type")
+            if isinstance(code, str) and re.fullmatch(r"[a-z_]{1,40}", code):
+                self.audit("code_" + code)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+
     def do_POST(self):
         if self.path != "/v1/responses":
             return self.send_error(404)
@@ -36,36 +55,59 @@ class Handler(BaseHTTPRequestHandler):
             headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
             if isinstance(self.server, socketserver.UnixStreamServer):
                 request = json.loads(data)
-                if self.server.remaining <= 0 or request.get("model") != self.server.model:
+                if self.server.remaining <= 0:
+                    self.audit("budget_exhausted")
+                    return self.send_error(403)
+                if request.get("model") != self.server.model:
+                    self.audit("model_rejected")
                     return self.send_error(403)
                 if any(t.get("type") not in {"function", "custom", "namespace"}
                        for t in request.get("tools", [])):
+                    self.audit("tool_rejected")
                     return self.send_error(400)
                 allowed = {"input", "instructions", "tools", "tool_choice", "reasoning", "text",
                            "include", "parallel_tool_calls", "model"}
                 body = {k:v for k,v in request.items() if k in allowed}
-                body.update(store=False, stream=True, max_output_tokens=4096)
+                body.update(store=False, stream=True, max_output_tokens=self.server.max_output)
                 data = json.dumps(body).encode()
                 self.server.remaining -= 1
+                self.audit("requested")
                 headers["Authorization"] = "Bearer " + self.server.key
-                conn = http.client.HTTPSConnection("api.openai.com", timeout=150)
+                connect, delays = lambda: http.client.HTTPSConnection("api.openai.com", timeout=150), RETRY_DELAYS
             else:
-                conn = UnixHTTP("localhost")
+                connect, delays = lambda: UnixHTTP("localhost"), ()
+            conn = connect()
             try:
-                conn.request("POST", "/v1/responses", data, headers)
-                result = conn.getresponse()
-                if result.status != 200:
-                    return self.send_error(result.status)
+                # A refused request produced no reply, so repeating it is safe.
+                for delay in (*delays, None):
+                    conn.request("POST", "/v1/responses", data, headers)
+                    result = conn.getresponse()
+                    self.audit(f"http_{result.status}")
+                    if result.status == 200:
+                        break
+                    self.audit_error(result)
+                    if delay is None or result.status not in RETRY_STATUS:
+                        return self.send_error(result.status)
+                    conn.close()
+                    time.sleep(delay)
+                    conn = connect()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
                 left = MAX_REPLY
+                tail = b""
                 while left > 0 and (part := result.read1(min(65536, left))):
                     self.wfile.write(part)
+                    seen = tail + part
+                    if b"event: response.incomplete" in seen:
+                        self.audit("output_limit")
+                        seen = b""
+                    tail = seen[-32:]
                     left -= len(part)
             finally:
                 conn.close()
         except (ValueError, AttributeError, TypeError, OSError, http.client.HTTPException):
+            self.audit("transport_error")
             self.send_error(502)
 
 
@@ -81,12 +123,17 @@ def gateway():
         server.key = key
         server.model = sys.argv[2]
         server.remaining = int(sys.argv[3])
+        server.max_output = int(sys.argv[4])
+        server.audit_left = 10 * server.remaining + 20
         server.serve_forever()
 
 
 def agent():
     import subprocess
     import threading
+
+    sys.path.insert(0, "/")
+    from trace_files import Trace
 
     for _ in range(100):
         if Path(SOCKET).is_socket():
@@ -109,15 +156,34 @@ def agent():
     )
     with HTTPServer(("127.0.0.1", 7777), Handler) as relay:
         threading.Thread(target=relay.serve_forever, daemon=True).start()
-        result = subprocess.run([
-            "codex", "exec", "--ephemeral", "--skip-git-repo-check",
+        trace = Trace()
+        trace.watch()
+        failure = ""
+        with subprocess.Popen([
+            "codex", "exec", "--json", "--ephemeral", "--skip-git-repo-check",
             "--sandbox", "danger-full-access", "--model", sys.argv[2],
             "--output-last-message", "/tmp/final", "-"
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if result.returncode:
-            raise SystemExit(f"Codex failed with exit {result.returncode}")
-        with open("/tmp/final", "rb") as stream:
-            sys.stdout.buffer.write(stream.read(65536))
+        ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+            while line := process.stdout.readline(262144):
+                if not line.endswith(b"\n"):
+                    trace.gaps = True
+                    while line and not line.endswith(b"\n"):
+                        line = process.stdout.readline(262144)
+                    continue
+                trace.command(line)
+                try:
+                    event = json.loads(line).get("type")
+                    if event in ("error", "turn.failed"):
+                        failure = event
+                except (ValueError, AttributeError, RecursionError):
+                    trace.gaps = True
+        trace.drain()
+        final = ""
+        if not process.returncode:
+            with open("/tmp/final", "rb") as stream:
+                final = stream.read(65536).decode("utf-8", errors="replace")
+        print(json.dumps(dict(trace.record(), final=final, failure=failure), ensure_ascii=False))
+        raise SystemExit(process.returncode)
 
 
 if __name__ == "__main__":

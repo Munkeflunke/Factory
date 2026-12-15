@@ -55,8 +55,8 @@ docs/                Architecture, walkthrough and task register
 tests/               Local contract and regression tests
 ```
 
-Application tasks add code under `application/`. The default runner checks
-tests in `application/tests/` independently of the Factory checks above.
+Each application task adds code in its own folder under `application/`. The
+default runner checks that folder's `tests/` independently of the Factory checks above.
 
 ## Safety and workflow review
 

@@ -1,0 +1,782 @@
+{
+  "name": "Factory - Advisory PR Review (Basic B)",
+  "id": "factory-advisory-review-basic-b",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000001",
+      "name": "Poll every five minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "if (!$env.FACTORY_REVIEW_MODEL || !$env.FACTORY_GITHUB_BOT || !$env.FACTORY_GITHUB_AUTHOR) return [];\nreturn [{json:{model:$env.FACTORY_REVIEW_MODEL}}];"
+      },
+      "id": "f0000000-0000-4000-8000-000000000002",
+      "name": "Require configured reviewer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/pulls?state=open&base={{$env.FACTORY_BASE_BRANCH||'main'}}&per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000003",
+      "name": "List open PRs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const repo=$env.FACTORY_GITHUB_OWNER+'/'+$env.FACTORY_GITHUB_REPO;\nconst eligible=p=>p.state==='open' && !p.draft && p.user?.login===$env.FACTORY_GITHUB_BOT &&\n  p.head?.repo?.full_name===repo && p.base?.repo?.full_name===repo && p.base.ref===($env.FACTORY_BASE_BRANCH||'main') &&\n  /^issue-[1-9]\\d*$/.test(p.head.ref) && p.body?.startsWith('<!-- factory-runner-pr -->');\nconst pulls=$input.all().map(i=>i.json);\nif(pulls.length>=100) throw new Error('Review open PR pagination before proceeding');\nreturn pulls.filter(eligible).map(p=>({json:{pr:p.number,issue:Number(p.head.ref.slice(6)),sha:p.head.sha,base:p.base.sha}}));"
+      },
+      "id": "f0000000-0000-4000-8000-000000000004",
+      "name": "Match Factory branches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$json.issue}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000005",
+      "name": "Read linked issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const qa=i=>i.state==='open' && !i.pull_request && i.user?.login===$env.FACTORY_GITHUB_AUTHOR &&\n  i.labels?.some(l=>l.name==='Your QA') && !i.labels.some(l=>['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Done'].includes(l.name));\nconst ids=new Set($input.all().map(i=>i.json).filter(qa).map(i=>i.number));\nconst pulls=$('Match Factory branches').all().map(i=>i.json).filter(p=>ids.has(p.issue));\nreturn pulls.length?[{json:{pulls,model:$env.FACTORY_REVIEW_MODEL}}]:[];"
+      },
+      "id": "f0000000-0000-4000-8000-000000000006",
+      "name": "Keep human QA tasks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8788/v1/reviews/prepare",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify({...$json,preview:true})}}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "b51d8b72-0f6c-4432-9ebc-004513843d7b",
+      "name": "Preview tested head",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1392,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "if ($json.pr) return [{json:$json}];\nif ($json.skipped?.length) throw new Error('Incomplete or sensitive evidence on PRs '+$json.skipped.join(', '));\nreturn [];"
+      },
+      "id": "f0000000-0000-4000-8000-000000000008",
+      "name": "Require complete evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Preview tested head').first().json.pr}}/comments?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000020",
+      "name": "Read existing review markers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        120
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const r=$('Preview tested head').first().json;\nconst comments=$input.all().map(i=>i.json);\nif(comments.some(c=>c.user?.login===$env.FACTORY_GITHUB_BOT && c.body?.startsWith('<!-- factory-advisory:'+r.sha+' -->'))) return [];\nif(comments.length>=100) throw new Error('Review comment pagination before inference');\nreturn [{json:{pr:r.pr}}];"
+      },
+      "id": "f0000000-0000-4000-8000-000000000021",
+      "name": "Skip existing bot review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2064,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/pulls/{{$('Preview tested head').first().json.pr}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000009",
+      "name": "Read head before inference",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2288,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const repo=$env.FACTORY_GITHUB_OWNER+'/'+$env.FACTORY_GITHUB_REPO;\nconst eligible=p=>p.state==='open' && !p.draft && p.user?.login===$env.FACTORY_GITHUB_BOT &&\n  p.head?.repo?.full_name===repo && p.base?.repo?.full_name===repo && p.base.ref===($env.FACTORY_BASE_BRANCH||'main') &&\n  /^issue-[1-9]\\d*$/.test(p.head.ref) && p.body?.startsWith('<!-- factory-runner-pr -->');\nconst r=$('Preview tested head').first().json;\nconst p=$json;\nif(!eligible(p) || p.number!==r.pr || p.head.ref!=='issue-'+r.issue || p.head.sha!==r.sha || p.base.sha!==r.base)\n  throw new Error('PR changed or closed. No review reserved.');\nreturn [{json:{pulls:[r],model:$env.FACTORY_REVIEW_MODEL}}];"
+      },
+      "id": "f0000000-0000-4000-8000-000000000010",
+      "name": "Verify current diff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2512,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8788/v1/reviews/prepare",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify($json)}}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000007",
+      "name": "Reserve tested head",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2736,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "if (!$json.claim) return [];\nreturn [{json:$json.request}];"
+      },
+      "id": "d08dad51-e78a-430a-8ea6-6f61a42a4369",
+      "name": "Require new reservation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify($json)}}",
+        "options": {
+          "timeout": 90000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000011",
+      "name": "Review with structured output",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3232,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const messages=$json.output?.filter(x=>x.type==='message');\nconst content=messages?.[0]?.content;\nif($json.status!=='completed' || messages?.length!==1 || content?.length!==1 || content[0].type!=='output_text')\n  throw new Error('Incomplete or refused review');\nlet report;\ntry {report=JSON.parse(content[0].text);} catch {throw new Error('Invalid review JSON');}\nreturn [{json:{claim:$('Reserve tested head').first().json.claim,report,input_tokens:$json.usage?.input_tokens,output_tokens:$json.usage?.output_tokens}}];"
+      },
+      "id": "f0000000-0000-4000-8000-000000000012",
+      "name": "Accept one complete response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3456,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8788/v1/reviews/render",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify($json)}}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000013",
+      "name": "Validate and format advisory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3680,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Reserve tested head').first().json.issue}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000014",
+      "name": "Recheck human issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3928,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const qa=i=>i.state==='open' && !i.pull_request && i.user?.login===$env.FACTORY_GITHUB_AUTHOR &&\n  i.labels?.some(l=>l.name==='Your QA') && !i.labels.some(l=>['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Done'].includes(l.name));\nif(!qa($json) || $json.number!==$('Reserve tested head').first().json.issue) throw new Error('Task left QA');\nreturn [{json:{ok:true}}];"
+      },
+      "id": "f0000000-0000-4000-8000-000000000015",
+      "name": "Require ongoing QA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4152,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/pulls/{{$('Reserve tested head').first().json.pr}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000016",
+      "name": "Read head before comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4376,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const repo=$env.FACTORY_GITHUB_OWNER+'/'+$env.FACTORY_GITHUB_REPO;\nconst eligible=p=>p.state==='open' && !p.draft && p.user?.login===$env.FACTORY_GITHUB_BOT &&\n  p.head?.repo?.full_name===repo && p.base?.repo?.full_name===repo && p.base.ref===($env.FACTORY_BASE_BRANCH||'main') &&\n  /^issue-[1-9]\\d*$/.test(p.head.ref) && p.body?.startsWith('<!-- factory-runner-pr -->');\nconst r=$('Reserve tested head').first().json;\nconst p=$json;\nif(!eligible(p) || p.number!==r.pr || p.head.ref!=='issue-'+r.issue || p.head.sha!==r.sha || p.base.sha!==r.base)\n  throw new Error('PR changed or closed. Reconcile this reservation manually.');\nconst rendered=$('Validate and format advisory').first().json;\nif(rendered.pr!==r.pr || !rendered.comment?.startsWith('<!-- factory-advisory:'+r.sha+' -->')) throw new Error('Review mismatch');\nreturn [{json:{pr:r.pr,body:rendered.comment}}];"
+      },
+      "id": "f0000000-0000-4000-8000-000000000017",
+      "name": "Guard publication",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4600,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$json.pr}}/comments",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify({body:$json.body})}}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000018",
+      "name": "Post advisory comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4824,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8788/v1/reviews/receipt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify({claim:$('Reserve tested head').first().json.claim,comment_id:$json.id})}}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f0000000-0000-4000-8000-000000000019",
+      "name": "Record comment receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5048,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 01   Select eligible PRs\nOnly open Factory PRs in human QA. The reviewer stays idle until a model is configured.",
+        "width": 1344,
+        "height": 400,
+        "color": 5
+      },
+      "id": "f0000000-0000-4000-8000-000000000030",
+      "name": "01   Select eligible PRs",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -44,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 02   Check evidence and duplicates\nCheck evidence, bot comments and both commits before reserving one review.",
+        "width": 1792,
+        "height": 400,
+        "color": 3
+      },
+      "id": "f0000000-0000-4000-8000-000000000036",
+      "name": "02   Check evidence and duplicates",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1348,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 03   Review the diff\nOne structured response. The runner checks each criterion and verifies finding locations against Git.",
+        "width": 672,
+        "height": 400,
+        "color": 6
+      },
+      "id": "f0000000-0000-4000-8000-000000000042",
+      "name": "03   Review the diff",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3188,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 04   Confirm and publish\nRecheck QA and both commits. Post one advisory comment and save the receipt. Human review remains required.",
+        "width": 1344,
+        "height": 400,
+        "color": 4
+      },
+      "id": "f0000000-0000-4000-8000-000000000045",
+      "name": "04   Confirm and publish",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3884,
+        -40
+      ]
+    }
+  ],
+  "connections": {
+    "Poll every five minutes": {
+      "main": [
+        [
+          {
+            "node": "Require configured reviewer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require configured reviewer": {
+      "main": [
+        [
+          {
+            "node": "List open PRs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List open PRs": {
+      "main": [
+        [
+          {
+            "node": "Match Factory branches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Factory branches": {
+      "main": [
+        [
+          {
+            "node": "Read linked issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read linked issues": {
+      "main": [
+        [
+          {
+            "node": "Keep human QA tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep human QA tasks": {
+      "main": [
+        [
+          {
+            "node": "Preview tested head",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserve tested head": {
+      "main": [
+        [
+          {
+            "node": "Require new reservation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require complete evidence": {
+      "main": [
+        [
+          {
+            "node": "Read existing review markers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read head before inference": {
+      "main": [
+        [
+          {
+            "node": "Verify current diff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify current diff": {
+      "main": [
+        [
+          {
+            "node": "Reserve tested head",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review with structured output": {
+      "main": [
+        [
+          {
+            "node": "Accept one complete response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept one complete response": {
+      "main": [
+        [
+          {
+            "node": "Validate and format advisory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and format advisory": {
+      "main": [
+        [
+          {
+            "node": "Recheck human issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recheck human issue": {
+      "main": [
+        [
+          {
+            "node": "Require ongoing QA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require ongoing QA": {
+      "main": [
+        [
+          {
+            "node": "Read head before comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read head before comment": {
+      "main": [
+        [
+          {
+            "node": "Guard publication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard publication": {
+      "main": [
+        [
+          {
+            "node": "Post advisory comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post advisory comment": {
+      "main": [
+        [
+          {
+            "node": "Record comment receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read existing review markers": {
+      "main": [
+        [
+          {
+            "node": "Skip existing bot review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip existing bot review": {
+      "main": [
+        [
+          {
+            "node": "Read head before inference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preview tested head": {
+      "main": [
+        [
+          {
+            "node": "Require complete evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require new reservation": {
+      "main": [
+        [
+          {
+            "node": "Review with structured output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "versionId": "f1000000-0000-4000-8000-000000000006",
+  "meta": {},
+  "tags": []
+}

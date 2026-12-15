@@ -29,6 +29,14 @@ class WorkflowContractTests(unittest.TestCase):
     def workflow_files(self):
         return sorted(WORKFLOWS.rglob("*.json"))
 
+    def test_item_accessors_are_called_in_every_export(self):
+        for path in self.workflow_files():
+            workflow = json.loads(path.read_text(encoding="utf-8"))
+            for node in workflow["nodes"]:
+                with self.subTest(path=path.name, node=node["name"]):
+                    self.assertNotRegex(json.dumps(node["parameters"]),
+                                        r"\.(?:first|last|all)\s*(?:\?\.|\.)\s*(?:json|binary)\b")
+
     def test_workflow_exports_exist(self):
         self.assertTrue(
             self.workflow_files(),
@@ -134,6 +142,20 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("latest.actor?.login", payload)
         self.assertIn("Waiting for you", payload)
         self.assertIn("approvalEventId", payload)
+
+    def test_failure_publication_requires_label_readback_before_comment(self):
+        workflow = json.loads((WORKFLOWS / "basic-b" / "05-collect-runner-results.json").read_text(encoding="utf-8"))
+        links = workflow["connections"]
+        nodes = {n["name"]: n["parameters"] for n in workflow["nodes"]}
+        def targets(name):
+            return [edge["node"] for output in links[name]["main"] for edge in output]
+
+        self.assertEqual(targets("Stuck label missing?"), ["Set Stuck state", "Read back Stuck label"])
+        self.assertEqual(targets("Set Stuck state"), ["Read back Stuck label"])
+        self.assertEqual(nodes["Read back Stuck label"]["method"], "GET")
+        self.assertEqual(targets("Read back Stuck label"), ["Confirm visible failure state"])
+        self.assertEqual(targets("Confirm visible failure state"), ["Post stuck reason and actual logs"])
+        self.assertEqual(targets("Post stuck reason and actual logs"), ["Mark stuck result handled"])
 
     def test_basic_b_collector_handles_question_done_stuck_and_pr_creation(self):
         path = WORKFLOWS / "basic-b" / "05-collect-runner-results.json"

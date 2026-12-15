@@ -35,7 +35,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        220,
+        660,
         0
       ]
     },
@@ -48,7 +48,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        880,
         0
       ]
     },
@@ -65,13 +65,13 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
+        1100,
         0
       ]
     },
     {
       "parameters": {
-        "jsCode": "const issue=$json;\nconst pull=$('Match open issue branches').item.json.pull;\nconst labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label));\nif(issue.pull_request || !issue.labels?.some(l => l.name==='Building')) return null;\nif(issue.user?.login!==$env.FACTORY_GITHUB_AUTHOR||issue.state!=='open') return null;\nreturn {json:{number:issue.number,labels:[...labels,'Your QA'],pullUrl:pull.html_url}};",
+        "jsCode": "const permitted = number => $env.FACTORY_FIRST_TASK_ONLY!=='1' || (($('Read authorized issue').first().json.issues ?? [$('Read authorized issue').first().json.issue]).includes(number));\nif (!permitted($json.number)) return [];\nconst issue=$json;\nconst pull=$('Match open issue branches').item.json.pull;\nconst labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label));\nif(issue.pull_request || !issue.labels?.some(l => l.name==='Building')) return null;\nif(issue.user?.login!==$env.FACTORY_GITHUB_AUTHOR||issue.state!=='open') return null;\nreturn {json:{number:issue.number,labels:[...labels,'Your QA'],pullUrl:pull.html_url}};",
         "mode": "runOnceForEachItem"
       },
       "id": "c0000000-0000-4000-8000-000000000005",
@@ -79,7 +79,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        880,
+        1320,
         0
       ]
     },
@@ -99,7 +99,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1100,
+        1540,
         0
       ]
     },
@@ -116,7 +116,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        220,
+        660,
         260
       ]
     },
@@ -129,7 +129,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        880,
         260
       ]
     },
@@ -146,13 +146,13 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
+        1100,
         260
       ]
     },
     {
       "parameters": {
-        "jsCode": "const issue=$json;\nconst pull=$('Match closed issue branches').item.json.pull;\nif(issue.pull_request || !issue.labels?.some(l => ['Building','Your QA'].includes(l.name))) return null;\nif(issue.user?.login!==$env.FACTORY_GITHUB_AUTHOR) return null;\nconst alreadyDone=(issue.labels||[]).some(l=>l.name==='Done');\nif(alreadyDone) return null;\nconst labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label));\nreturn {json:{number:issue.number,labels:[...labels,'Done'],merged:!!pull.merged_at,pullUrl:pull.html_url}};",
+        "jsCode": "const permitted = number => $env.FACTORY_FIRST_TASK_ONLY!=='1' || (($('Read authorized issue').first().json.issues ?? [$('Read authorized issue').first().json.issue]).includes(number));\nif (!permitted($json.number)) return [];\nconst issue=$json;\nconst pull=$('Match closed issue branches').item.json.pull;\nif(issue.pull_request || !issue.labels?.some(l => ['Building','Your QA'].includes(l.name))) return null;\nif(issue.user?.login!==$env.FACTORY_GITHUB_AUTHOR) return null;\nconst alreadyDone=(issue.labels||[]).some(l=>l.name==='Done');\nif(alreadyDone) return null;\nconst labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label));\nreturn {json:{number:issue.number,labels:[...labels,'Done'],merged:!!pull.merged_at,pullUrl:pull.html_url}};",
         "mode": "runOnceForEachItem"
       },
       "id": "c0000000-0000-4000-8000-000000000010",
@@ -160,7 +160,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        880,
+        1320,
         260
       ]
     },
@@ -180,7 +180,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1100,
+        1540,
         260
       ]
     },
@@ -197,20 +197,20 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        220,
+        660,
         520
       ]
     },
     {
       "parameters": {
-        "jsCode": "return $input.all().filter(i=>!i.json.pull_request&&i.json.user?.login===$env.FACTORY_GITHUB_AUTHOR&&i.json.labels?.some(l=>['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(l.name))&&!(i.json.labels||[]).some(l=>l.name==='Done')).map(i=>({json:{number:i.json.number,labels:[...(i.json.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label)),'Done']}}));"
+        "jsCode": "const permitted = number => $env.FACTORY_FIRST_TASK_ONLY!=='1' || (($('Read authorized issue').first().json.issues ?? [$('Read authorized issue').first().json.issue]).includes(number));\nreturn $input.all().filter(i=>permitted(i.json.number)&&!i.json.pull_request&&i.json.user?.login===$env.FACTORY_GITHUB_AUTHOR&&i.json.labels?.some(l=>['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(l.name))&&!(i.json.labels||[]).some(l=>l.name==='Done')).map(i=>({json:{number:i.json.number,labels:[...(i.json.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label)),'Done']}}));"
       },
       "id": "c0000000-0000-4000-8000-000000000013",
       "name": "Prepare Done for closed issues",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        880,
         520
       ]
     },
@@ -230,9 +230,59 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
+        1100,
         520
       ]
+    },
+    {
+      "id": "37e8ba14-66a9-4543-a459-bc32eec5f145",
+      "name": "Restrict tracking?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "0f9d8943-dcdd-4b5c-a413-3ec5da42fa52",
+              "leftValue": "={{$env.FACTORY_FIRST_TASK_ONLY === '1'}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "95b4f180-dfd9-4904-b11f-a26389c30555",
+      "name": "Read authorized issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        -160
+      ],
+      "parameters": {
+        "url": "http://host.docker.internal:8787/v1/active",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      }
     }
   ],
   "connections": {
@@ -240,17 +290,7 @@
       "main": [
         [
           {
-            "node": "Get open pull requests",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Get closed pull requests",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Get closed issues",
+            "node": "Restrict tracking?",
             "type": "main",
             "index": 0
           }
@@ -366,13 +406,62 @@
           }
         ]
       ]
+    },
+    "Restrict tracking?": {
+      "main": [
+        [
+          {
+            "node": "Read authorized issue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get open pull requests",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get closed pull requests",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get closed issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read authorized issue": {
+      "main": [
+        [
+          {
+            "node": "Get open pull requests",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get closed pull requests",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get closed issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "c0000000-0000-4000-8000-000000000099",
+  "versionId": "3a92c2c9-ca86-48bf-9028-9d3a54b5f9bd",
   "meta": {
     "templateCredsSetupCompleted": false
   },

@@ -29,7 +29,7 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
-          "timeout": 10000
+          "timeout": 60000
         }
       },
       "id": "e0000000-0000-4000-8000-000000000002",
@@ -73,7 +73,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const issue=$json;\nif(issue.state !== 'open' || issue.pull_request || issue.user?.login !== $env.FACTORY_GITHUB_AUTHOR)\n  throw new Error('Issue no longer eligible. Reconcile this pending run manually.'); const result=$('Select question results').item.json; const marker=`<!-- factory-run:${result.run_id}:question:${result.question_id} -->`; const body=`## Coding agent question\\n\\n${result.question}\\n\\nReply with your answer, then apply Approved to resume this same run. Only your Approved label event authorizes a resume.\\n\\nRun: ${result.run_id}\\n\\n${marker}`; const labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label)); return [{json:{number:issue.number,runId:result.run_id,labels:[...labels,'Waiting for you'],commentBody:body}}];"
+        "jsCode": "const issue=$json;\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst state=issue.labels?.filter(l=>states.includes(l.name)).map(l=>l.name).join();\nif (![\"Building\", \"Waiting for you\"].includes(state)) throw new Error('Task moved on. Preserve human decision.');\nif(issue.state !== 'open' || issue.pull_request || issue.user?.login !== $env.FACTORY_GITHUB_AUTHOR)\n  throw new Error('Issue no longer eligible. Reconcile this pending run manually.'); const result=$('Select question results').item.json; const marker=`<!-- factory-run:${result.run_id}:question:${result.question_id} -->`; const body=`## Coding agent question\\n\\n${result.question}\\n\\nReply with your answer, then apply Approved to resume this same run. Only your Approved label event authorizes a resume.\\n\\nRun: ${result.run_id}\\n\\n${marker}`; const labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label)); return [{json:{number:issue.number,runId:result.run_id,labels:[...labels,'Waiting for you'],commentBody:body}}];"
       },
       "id": "e0000000-0000-4000-8000-000000000006",
       "name": "Prepare waiting question state",
@@ -173,20 +173,20 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        880,
+        1100,
         0
       ]
     },
     {
       "parameters": {
-        "jsCode": "const issue=$json;\nif(issue.state !== 'open' || issue.pull_request || issue.user?.login !== $env.FACTORY_GITHUB_AUTHOR)\n  throw new Error('Issue no longer eligible. Reconcile this pending run manually.'); const result=$('Select stuck results').item.json; const tests=result.result; const lines=[`## Factory runner stuck`,String(tests.reason||'The runner reported a failure.'),`Run: ${result.run_id}`]; if(tests.test_command) lines.push(`Acceptance command: ${JSON.stringify(tests.test_command)}`); if(tests.test_exit_code!==undefined) lines.push(`Acceptance exit code: ${tests.test_exit_code}`); if(tests.test_output) lines.push(`\\n\\`\\`\\`text\\n${String(tests.test_output).slice(0,12000)}\\n\\`\\`\\``); const labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label)); return [{json:{number:issue.number,labels:[...labels,'Stuck'],commentBody:lines.join('\\n\\n')}}];"
+        "jsCode": "const issue=$json;\nconst result=$('Select stuck results').first().json;\nconst delivery=result.delivery;\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst labels=issue.labels.map(l=>l.name);\nconst state=labels.filter(l=>states.includes(l)).join();\nif(issue.state!=='open'||issue.pull_request||issue.user?.login!==$env.FACTORY_GITHUB_AUTHOR||\n   issue.number!==delivery.number||result.task_id!==$env.FACTORY_GITHUB_OWNER+'/'+$env.FACTORY_GITHUB_REPO+'#'+issue.number||\n   !['Approved','Building','Stuck'].includes(state)||state!==delivery.state||issue.updated_at!==delivery.issue_updated_at)\n  throw new Error('Failure handoff changed. Recheck before writing.');\nconst tests=result.result;\nconst lines=[delivery.marker,'## Stuck - human review needed',String(tests.reason||'The runner reported a failure.'),'Run: '+result.run_id];\nif(tests.agent_exit_code!==undefined) lines.push('Coding agent exit code: '+tests.agent_exit_code);\nif(tests.agent_exit_code!==undefined && !tests.test_command) lines.push('Independent tests were not reached.');\nif(tests.test_command) lines.push(`Acceptance command: ${JSON.stringify(tests.test_command)}`); if(tests.test_exit_code!==undefined) lines.push(`Acceptance exit code: ${tests.test_exit_code}`); if(tests.test_output) lines.push(`\\n\\`\\`\\`text\\n${String(tests.test_output).slice(0,12000)}\\n\\`\\`\\``);\nreturn [{json:{number:issue.number,transition:state!=='Stuck',\n  labels:[...labels.filter(l=>!states.includes(l)),'Stuck'],commentBody:lines.join('\\n\\n')}}];"
       },
       "id": "e0000000-0000-4000-8000-000000000012",
       "name": "Prepare stuck evidence",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
+        1320,
         0
       ]
     },
@@ -206,19 +206,19 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1320,
+        2420,
         0
       ]
     },
     {
       "parameters": {
         "method": "PUT",
-        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Prepare stuck evidence').item.json.number}}/labels",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Prepare stuck evidence').first().json.number}}/labels",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "githubAppApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{JSON.stringify($('Prepare stuck evidence').item.json.labels)}}",
+        "jsonBody": "={{JSON.stringify($json.labels)}}",
         "options": {}
       },
       "id": "e0000000-0000-4000-8000-000000000014",
@@ -226,8 +226,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1540,
-        0
+        1760,
+        -100
       ]
     },
     {
@@ -237,7 +237,7 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
-          "timeout": 10000
+          "timeout": 60000
         },
         "sendBody": true,
         "specifyBody": "json",
@@ -248,7 +248,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1760,
+        2640,
         0
       ],
       "executeOnce": true
@@ -286,7 +286,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const result=$('Select verified done results').item.json;\nif (result.result.test_exit_code !== 0 || result.result.test_timed_out) throw new Error('Unverified result');\nconst issueNumber=Number(result.task_id.split('#').at(-1));\nconst branch=`issue-${issueNumber}`;\nconst pull=$input.all().map(i=>i.json).find(p=>p.number&&p.head?.ref===branch);\nreturn [{json:{...result,issueNumber,branch,exists:!!pull,existingPull:pull||null}}];"
+        "jsCode": "const result=$('Select verified done results').item.json;\nif (result.result.test_exit_code !== 0 || result.result.test_timed_out !== false || result.result.test_output_truncated !== false || !result.result.test_output?.trim()) throw new Error('Unverified result');\nconst issueNumber=Number(result.task_id.split('#').at(-1));\nconst branch=`issue-${issueNumber}`;\nconst pull=$input.all().map(i=>i.json).find(p=>p.number&&p.head?.ref===branch);\nif (result.result.revision_pr && (pull?.number!==result.result.revision_pr || pull?.head?.sha!==result.result.commit))\n  throw new Error('Review fix must update the original PR at the tested head');\nreturn [{json:{...result,issueNumber,branch,exists:!!pull,existingPull:pull||null}}];"
       },
       "id": "e0000000-0000-4000-8000-000000000018",
       "name": "Check existing pull request",
@@ -385,7 +385,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const issue=$json;\nif(issue.state !== 'open' || issue.pull_request || issue.user?.login !== $env.FACTORY_GITHUB_AUTHOR)\n  throw new Error('Issue no longer eligible. Reconcile this pending run manually.');\nconst result=$('Select verified done results').item.json;\nconst pulls=$('Get created or existing pull request').all().map(i=>i.json);\nconst pull=pulls.find(p=>p.number&&p.head?.ref===`issue-${issue.number}`);\nif(!pull) throw new Error('Runner reported done but no issue pull request was found');\nif (pull.head?.sha !== result.result.commit) throw new Error('PR head differs from tested commit');\nconst labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label));\nreturn [{json:{number:issue.number,labels:[...labels,'Your QA'],pullUrl:pull.html_url,pullNumber:pull.number,flagged:!!result.result.flagged_files?.length,runId:result.run_id}}];"
+        "jsCode": "const issue=$json;\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst state=issue.labels?.filter(l=>states.includes(l.name)).map(l=>l.name).join();\nif (![\"Building\", \"Your QA\"].includes(state)) throw new Error('Task moved on. Preserve human decision.');\nif(issue.state !== 'open' || issue.pull_request || issue.user?.login !== $env.FACTORY_GITHUB_AUTHOR)\n  throw new Error('Issue no longer eligible. Reconcile this pending run manually.');\nconst result=$('Select verified done results').item.json;\nconst pulls=$('Get created or existing pull request').all().map(i=>i.json);\nconst pull=pulls.find(p=>p.number&&p.head?.ref===`issue-${issue.number}`);\nif(!pull) throw new Error('Runner reported done but no issue pull request was found');\nconst repo=$env.FACTORY_GITHUB_OWNER+'/'+$env.FACTORY_GITHUB_REPO;\nif(pull.state!=='open'||pull.draft||pull.user?.login!==$env.FACTORY_GITHUB_BOT||\n   !pull.body?.startsWith('<!-- factory-runner-pr -->')||pull.head?.repo?.full_name!==repo||\n   pull.base?.repo?.full_name!==repo||pull.base?.ref!==($env.FACTORY_BASE_BRANCH||'main'))\n  throw new Error('Not the expected Factory PR');\nif (result.result.revision_pr && pull.number!==result.result.revision_pr) throw new Error('Review PR changed');\nif (pull.head?.sha !== result.result.commit) throw new Error('PR head differs from tested commit');\nconst labels=(issue.labels||[]).map(l=>l.name).filter(label=>!['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'].includes(label));\nreturn [{json:{number:issue.number,labels:[...labels,'Your QA'],pullUrl:pull.html_url,pullNumber:pull.number,flagged:!!result.result.flagged_files?.length,runId:result.run_id}}];"
       },
       "id": "e0000000-0000-4000-8000-000000000024",
       "name": "Prepare Your QA state",
@@ -404,7 +404,7 @@
         "nodeCredentialType": "githubAppApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{JSON.stringify($('Prepare Your QA state').first().json.labels)}}",
+        "jsonBody": "={{JSON.stringify($json.labels)}}",
         "options": {}
       },
       "id": "e0000000-0000-4000-8000-000000000025",
@@ -412,7 +412,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3300,
+        5060,
         240
       ]
     },
@@ -424,7 +424,7 @@
         "nodeCredentialType": "githubAppApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{JSON.stringify({body:`<!-- factory-result -->\\nTested commit ${$('Select verified done results').first().json.result.commit}\\nPR ready for your review: ${$('Prepare Your QA state').first().json.pullUrl}\\n\\nRunner summary: ${$('Select verified done results').first().json.result.summary}\\n\\nIndependent acceptance command: ${JSON.stringify($('Select verified done results').first().json.result.test_command)}\\nExit code: ${$('Select verified done results').first().json.result.test_exit_code}\\n\\n\\`\\`\\`text\\n${String($('Select verified done results').first().json.result.test_output||'').slice(0,12000)}\\n\\`\\`\\``})}}",
+        "jsonBody": "={{JSON.stringify({body:`<!-- factory-result:${$('Prepare Your QA state').first().json.runId} -->\\nTested commit ${$('Select verified done results').first().json.result.commit}\\nPR ready for your review: ${$('Prepare Your QA state').first().json.pullUrl}\\n\\nRunner summary: ${$('Select verified done results').first().json.result.summary}\\n\\nIndependent acceptance command: ${JSON.stringify($('Select verified done results').first().json.result.test_command)}\\nExit code: ${$('Select verified done results').first().json.result.test_exit_code}\\n\\n\\`\\`\\`text\\n${String($('Select verified done results').first().json.result.test_output||'').slice(0,12000)}\\n\\`\\`\\``})}}",
         "options": {}
       },
       "id": "e0000000-0000-4000-8000-000000000026",
@@ -432,7 +432,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3520,
+        4180,
         240
       ],
       "executeOnce": true
@@ -455,7 +455,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3740,
+        5280,
         240
       ],
       "executeOnce": true
@@ -488,7 +488,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
       "position": [
-        2640,
+        3300,
         240
       ]
     },
@@ -508,7 +508,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2860,
+        3520,
         100
       ]
     },
@@ -520,7 +520,7 @@
         "nodeCredentialType": "githubAppApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{JSON.stringify({body:'**Flagged** Existing tests or .github files changed. Review the diff independently before merging.\\n\\nRun `'+$('Prepare Your QA state').first().json.runId+'`'})}}",
+        "jsonBody": "={{JSON.stringify({body:'<!-- factory-warning:'+$('Prepare Your QA state').first().json.runId+' -->\\n**Flagged** Existing tests or .github files changed. Review the diff independently before merging.\\n\\nRun `'+$('Prepare Your QA state').first().json.runId+'`'})}}",
         "options": {}
       },
       "id": "444c167f-e5a5-466c-94dd-18270d9484f8",
@@ -528,7 +528,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3080,
+        3740,
         100
       ],
       "executeOnce": true
@@ -552,7 +552,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const run = $('Select verified done results').first().json;\nconst issue = $json;\nif (issue.state !== 'open' || issue.pull_request || issue.user?.login !== $env.FACTORY_GITHUB_AUTHOR ||\n    !issue.labels?.some(l => ['Building','Your QA'].includes(l.name)) ||\n    run.result.branch !== 'issue-' + issue.number)\n  throw new Error('Issue no longer eligible. Reconcile this pending run manually.');\nreturn [{json:run}];"
+        "jsCode": "const run = $('Select verified done results').first().json;\nconst issue = $json;\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst state=issue.labels?.filter(l=>states.includes(l.name)).map(l=>l.name).join();\nif (![\"Building\", \"Your QA\"].includes(state)) throw new Error('Task moved on. Preserve human decision.');\nif (issue.state !== 'open' || issue.pull_request || issue.user?.login !== $env.FACTORY_GITHUB_AUTHOR ||\n    !issue.labels?.some(l => ['Building','Your QA'].includes(l.name)) ||\n    (run.result.base_branch && run.result.base_branch !== ($env.FACTORY_BASE_BRANCH||'main')) ||\n    run.result.branch !== 'issue-' + issue.number)\n  throw new Error('Issue no longer eligible. Reconcile this pending run manually.');\nreturn [{json:run}];"
       },
       "id": "6793be02-0ed3-41ad-a58b-8878bed8e802",
       "name": "Require current build",
@@ -561,6 +561,226 @@
       "position": [
         1080,
         240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Prepare Your QA state').first().json.pullNumber}}/comments?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {}
+      },
+      "id": "14718df1-0cb8-4a3a-8fb5-d9d0a4541b74",
+      "name": "Read prior PR evidence",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        240
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const q=$('Prepare Your QA state').first().json;\nconst items=$input.all();\nif(items.length>=100 || !$env.FACTORY_GITHUB_BOT) throw new Error('Cannot verify evidence receipts');\nconst posted=marker=>items.some(i=>i.json.user?.login===$env.FACTORY_GITHUB_BOT && i.json.body?.startsWith(marker));\nreturn [{json:{flagged:q.flagged && !posted('<!-- factory-warning:'+q.runId+' -->'),summary:!posted('<!-- factory-result:'+q.runId+' -->')}}];"
+      },
+      "id": "aff009b5-1957-4f60-8dc6-5b7d99782536",
+      "name": "Check evidence receipts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c95186e1-7f18-4f76-a4e9-e1a1ea2123c5",
+              "leftValue": "={{$('Check evidence receipts').first().json.summary}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d1de24e0-843a-470a-882b-ebb1c4af9ba1",
+      "name": "Summary missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3960,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Check existing pull request').first().json.issueNumber}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {}
+      },
+      "id": "a4b20a68-508a-45f0-b52d-602f531679b8",
+      "name": "Refresh task before QA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const issue=$json;\nconst q=$('Prepare Your QA state').first().json;\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nconst state=issue.labels?.filter(l=>states.includes(l.name)).map(l=>l.name).join();\nif(issue.number!==q.number || issue.state!=='open' || issue.pull_request ||\n   issue.user?.login!==$env.FACTORY_GITHUB_AUTHOR || !['Building','Your QA'].includes(state))\n  throw new Error('Task changed before QA');\nreturn [{json:{transition:state==='Building',labels:[...issue.labels.map(l=>l.name).filter(l=>!states.includes(l)),'Your QA']}}];"
+      },
+      "id": "8347c184-8297-429e-ad7e-018504c76738",
+      "name": "Confirm current build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c91d1fcb-fa39-42a8-a99e-21162c743eb3",
+              "leftValue": "={{$json.transition}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a19eb234-29f8-4547-8dbb-b70d2fadd89e",
+      "name": "Still building?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4840,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4c1da5f9-33be-4c96-8bae-32270201133f",
+              "leftValue": "={{$json.delivery?.action==='publish'}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1cbcc037-88b9-4177-86bb-87070cc9aaa0",
+      "name": "Publish failure?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "0f30239b-d66d-40b2-829d-bd15b9d551a1",
+              "leftValue": "={{$json.transition}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8b8dca8e-3ef5-45b5-9af1-2e6264829a0c",
+      "name": "Stuck label missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{$env.FACTORY_GITHUB_OWNER}}/{{$env.FACTORY_GITHUB_REPO}}/issues/{{$('Prepare stuck evidence').first().json.number}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubAppApi",
+        "options": {}
+      },
+      "id": "e6d74375-cba2-42e7-b87e-0cdbac6928c0",
+      "name": "Read back Stuck label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const planned=$('Prepare stuck evidence').first().json;\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done'];\nif($json.number!==planned.number||$json.state!=='open'||$json.pull_request||\n   $json.user?.login!==$env.FACTORY_GITHUB_AUTHOR||\n   $json.labels.filter(l=>states.includes(l.name)).map(l=>l.name).join()!=='Stuck')\n  throw new Error('Stuck is not visible on the intended issue. Keep the receipt pending.');\nreturn [{json:planned}];"
+      },
+      "id": "59add68d-076c-4d79-ad77-fe67bc89e14b",
+      "name": "Confirm visible failure state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
       ]
     }
   ],
@@ -656,7 +876,7 @@
       "main": [
         [
           {
-            "node": "Get stuck task issue",
+            "node": "Publish failure?",
             "type": "main",
             "index": 0
           }
@@ -678,7 +898,7 @@
       "main": [
         [
           {
-            "node": "Post stuck reason and actual logs",
+            "node": "Stuck label missing?",
             "type": "main",
             "index": 0
           }
@@ -689,7 +909,7 @@
       "main": [
         [
           {
-            "node": "Set Stuck state",
+            "node": "Mark stuck result handled",
             "type": "main",
             "index": 0
           }
@@ -700,7 +920,7 @@
       "main": [
         [
           {
-            "node": "Mark stuck result handled",
+            "node": "Read back Stuck label",
             "type": "main",
             "index": 0
           }
@@ -795,7 +1015,7 @@
       "main": [
         [
           {
-            "node": "Sensitive files changed?",
+            "node": "Read prior PR evidence",
             "type": "main",
             "index": 0
           }
@@ -806,7 +1026,7 @@
       "main": [
         [
           {
-            "node": "Post PR summary and real test output",
+            "node": "Mark done result handled",
             "type": "main",
             "index": 0
           }
@@ -817,7 +1037,7 @@
       "main": [
         [
           {
-            "node": "Mark done result handled",
+            "node": "Refresh task before QA",
             "type": "main",
             "index": 0
           }
@@ -835,7 +1055,7 @@
         ],
         [
           {
-            "node": "Set Your QA after PR exists",
+            "node": "Summary missing?",
             "type": "main",
             "index": 0
           }
@@ -857,7 +1077,7 @@
       "main": [
         [
           {
-            "node": "Set Your QA after PR exists",
+            "node": "Summary missing?",
             "type": "main",
             "index": 0
           }
@@ -885,13 +1105,151 @@
           }
         ]
       ]
+    },
+    "Read prior PR evidence": {
+      "main": [
+        [
+          {
+            "node": "Check evidence receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check evidence receipts": {
+      "main": [
+        [
+          {
+            "node": "Sensitive files changed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary missing?": {
+      "main": [
+        [
+          {
+            "node": "Post PR summary and real test output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refresh task before QA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh task before QA": {
+      "main": [
+        [
+          {
+            "node": "Confirm current build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm current build": {
+      "main": [
+        [
+          {
+            "node": "Still building?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still building?": {
+      "main": [
+        [
+          {
+            "node": "Set Your QA after PR exists",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark done result handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish failure?": {
+      "main": [
+        [
+          {
+            "node": "Get stuck task issue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark stuck result handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stuck label missing?": {
+      "main": [
+        [
+          {
+            "node": "Set Stuck state",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read back Stuck label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read back Stuck label": {
+      "main": [
+        [
+          {
+            "node": "Confirm visible failure state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm visible failure state": {
+      "main": [
+        [
+          {
+            "node": "Post stuck reason and actual logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "e0000000-0000-4000-8000-000000000099",
+  "versionId": "f69867bb-6148-49d9-8544-d0e2d9425929",
   "meta": {
     "templateCredsSetupCompleted": false
   },

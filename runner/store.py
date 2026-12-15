@@ -51,6 +51,44 @@ class TaskStore:
                     result TEXT
                 );
                 CREATE INDEX IF NOT EXISTS runs_status_created ON runs(status, created_at);
+                CREATE TABLE IF NOT EXISTS review_fixes (
+                    review_id TEXT PRIMARY KEY, run_id TEXT NOT NULL UNIQUE REFERENCES runs(run_id),
+                    findings TEXT NOT NULL, comment_hash TEXT NOT NULL,
+                    fix_run_id TEXT UNIQUE REFERENCES runs(run_id)
+                );
+                CREATE TABLE IF NOT EXISTS verified_revisions (
+                    run_id TEXT PRIMARY KEY REFERENCES runs(run_id), context TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS retry_history (
+                    approval TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(run_id),
+                    updated_at TEXT NOT NULL, result TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS continuations (
+                    approval TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(run_id)
+                );
+                CREATE TABLE IF NOT EXISTS refinement_claims (
+                    repository TEXT PRIMARY KEY COLLATE NOCASE,
+                    issue_number INTEGER NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS issue_claims (
+                    repository TEXT NOT NULL COLLATE NOCASE,
+                    issue_number INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(repository, issue_number)
+                );
+                INSERT OR IGNORE INTO issue_claims SELECT * FROM refinement_claims;
+                CREATE TABLE IF NOT EXISTS file_traces (
+                    id INTEGER PRIMARY KEY,
+                    run_id TEXT NOT NULL REFERENCES runs(run_id),
+                    created_at TEXT NOT NULL,
+                    trace TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS delivery_audit (
+                    run_id TEXT NOT NULL REFERENCES runs(run_id), updated_at TEXT NOT NULL,
+                    outcome TEXT NOT NULL, verified_at TEXT NOT NULL,
+                    PRIMARY KEY (run_id, updated_at)
+                );
                 CREATE TABLE IF NOT EXISTS result_receipts (
                     run_id TEXT NOT NULL REFERENCES runs(run_id),
                     updated_at TEXT NOT NULL,
@@ -68,6 +106,15 @@ class TaskStore:
                 );
                 """
             )
+
+    def record_trace(self, run_id: str, trace: dict) -> None:
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT INTO file_traces(run_id,created_at,trace) VALUES (?,?,?)",
+                       (run_id, _now(), _canonical(trace)))
+            db.execute("DELETE FROM file_traces WHERE id NOT IN "
+                       "(SELECT id FROM file_traces ORDER BY id DESC LIMIT 200)")
+            db.commit()
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -92,7 +139,128 @@ class TaskStore:
             "result": json.loads(row["result"]) if row["result"] else None,
         }
 
-    def submit(self, payload: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+    def reserve_first_issue(self, repository: str, number: int, limit=1) -> bool:
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            count = db.execute("SELECT COUNT(*) FROM issue_claims WHERE repository=?", (repository,)).fetchone()[0]
+            if count >= limit:
+                db.rollback()
+                return False
+            now = _now()
+            reserved = db.execute("INSERT OR IGNORE INTO issue_claims VALUES (?,?,?)",
+                                  (repository, number, now)).rowcount
+            if count == 0:
+                db.execute("INSERT OR IGNORE INTO refinement_claims VALUES (?,?,?)", (repository, number, now))
+            db.commit()
+            return bool(reserved)
+
+    def authorized_issues(self, repository, limit):
+        with closing(self._connect()) as db:
+            return [r[0] for r in db.execute("SELECT issue_number FROM issue_claims WHERE repository=? "
+                                             "ORDER BY rowid LIMIT ?", (repository, limit))]
+
+    def first_issue(self, repository: str) -> int | None:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT issue_number FROM refinement_claims WHERE repository=?",
+                             (repository,)).fetchone()
+            return row[0] if row else None
+
+    def fix_for_run(self, run_id: str) -> dict | None:
+        with closing(self._connect()) as db:
+            verified = db.execute("SELECT context FROM verified_revisions WHERE run_id=?", (run_id,)).fetchone()
+            if verified:
+                return json.loads(verified["context"])
+            link = db.execute("SELECT * FROM review_fixes WHERE fix_run_id=?", (run_id,)).fetchone()
+            if not link:
+                return None
+            review = db.execute("SELECT pr, sha, base, comment_id FROM advisory_reviews "
+                                "WHERE id=? AND state='posted'", (link["review_id"],)).fetchone()
+            if not review:
+                raise Conflict("Review receipt missing")
+            return dict(review, findings=json.loads(link["findings"]), comment_hash=link["comment_hash"])
+
+    def correction_context(self, payload, key):
+        """Freeze the original tested identity before any network reads."""
+        with closing(self._connect()) as db:
+            if db.execute("SELECT 1 FROM runs WHERE idempotency_key=?", (key,)).fetchone():
+                return None
+            runs = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE LIMIT 2",
+                              (payload["task_id"],)).fetchall()
+            if not runs:
+                return None
+            if len(runs) != 1 or runs[0]["status"] != "done":
+                raise Conflict("Expected a single completed task")
+            first = runs[0]
+            original = json.loads(first["payload"])
+            if (any(original[k] != payload[k] for k in ("task_id", "issue_author", "specification"))
+                    or original["approval_event_id"] == payload["approval_event_id"]):
+                raise Conflict("Expected fresh approval for the original specification")
+            head = json.loads(first["result"])["commit"]
+            link = db.execute("SELECT * FROM review_fixes WHERE run_id=?", (first["run_id"],)).fetchone()
+            if not link:
+                return head, None
+            row = db.execute("SELECT pr, sha, base, comment_id FROM advisory_reviews "
+                             "WHERE id=? AND run_id=? AND sha=? AND state='posted'",
+                             (link["review_id"], first["run_id"], head)).fetchone()
+            if not row:
+                raise Conflict("Reconcile pending review receipt before correction")
+            return head, dict(row, comment_hash=link["comment_hash"], findings=json.loads(link["findings"]))
+
+    @staticmethod
+    def _launches(db, task_id) -> int:
+        """Every first build, correction, retry and resume of one task."""
+        return db.execute("SELECT (SELECT COUNT(*) FROM runs WHERE task_id=:t COLLATE NOCASE) + "
+                          "(SELECT COUNT(*) FROM continuations c JOIN runs r ON r.run_id=c.run_id "
+                          "WHERE r.task_id=:t COLLATE NOCASE)", {"t": task_id}).fetchone()[0]
+
+    def continues_stuck(self, payload, key) -> bool:
+        """True for a fresh approval of a stuck task, or a replay of one already accepted."""
+        with closing(self._connect()) as db:
+            # A replay of a first submission keeps its own idempotent answer.
+            if db.execute("SELECT 1 FROM runs WHERE idempotency_key=?", (key,)).fetchone():
+                return False
+            row = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE ORDER BY rowid DESC LIMIT 1",
+                             (payload["task_id"],)).fetchone()
+            if not row:
+                return False
+            event = payload["approval_event_id"]
+            if db.execute("SELECT 1 FROM continuations WHERE approval=? AND run_id=?",
+                          (event, row["run_id"])).fetchone():
+                return True
+            return row["status"] == "stuck" and json.loads(row["payload"])["approval_event_id"] != event
+
+    def retry(self, payload, limit=None):
+        """Requeue the same stuck run once per explicitly authorized approval."""
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE ORDER BY rowid DESC LIMIT 1",
+                             (payload["task_id"],)).fetchone()
+            if not row:
+                raise Conflict("No task to retry")
+            original = json.loads(row["payload"])
+            event = payload["approval_event_id"]
+            if any(original[k] != payload[k] for k in ("task_id", "issue_author", "repository",
+                                                       "issue_number", "specification")):
+                raise Conflict("Retry must match original task")
+            if db.execute("SELECT 1 FROM continuations WHERE approval=? AND run_id=?",
+                          (event, row["run_id"])).fetchone():
+                db.rollback()
+                return self.get(row["run_id"])
+            if (row["status"] != "stuck" or original["approval_event_id"] == event
+                    or db.execute("SELECT 1 FROM runs WHERE status IN ('queued','running','waiting')").fetchone()):
+                raise Conflict("Expected a stuck task and fresh approval")
+            if limit is not None and self._launches(db, payload["task_id"]) >= limit:
+                raise Conflict("Launch allowance for this issue is used up")
+            db.execute("INSERT INTO retry_history VALUES (?,?,?,?)",
+                       (event, row["run_id"], row["updated_at"], row["result"]))
+            original["approval_event_id"] = event
+            db.execute("INSERT INTO continuations VALUES (?,?)", (event, row["run_id"]))
+            db.execute("UPDATE runs SET status='queued',payload=?,result=NULL,updated_at=? WHERE run_id=?",
+                       (_canonical(original), _now(), row["run_id"]))
+            db.commit()
+            return self.get(row["run_id"])
+
+    def submit(self, payload: dict[str, Any], idempotency_key: str, *, first_only=False, allow_fix=False, verified=None, issue_limit=1) -> dict[str, Any]:
         if not isinstance(payload, dict) or not idempotency_key:
             raise ValueError("A JSON task and Idempotency-Key are required")
         for field in ("task_id", "run_id", "repository", "issue_number", "issue_author", "title", "specification"):
@@ -112,12 +280,45 @@ class TaskStore:
                     raise Conflict("Idempotency-Key was already used with different task data")
                 db.commit()
                 return self.get(existing["run_id"])
+            fix = None
+            if first_only:
+                authorized = db.execute("SELECT issue_number FROM issue_claims WHERE repository=? "
+                                        "ORDER BY rowid LIMIT ?", (payload["repository"], issue_limit))
+                if payload["issue_number"] not in {row[0] for row in authorized}:
+                    raise Conflict("Outside the authorized issues")
+                prior = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE LIMIT 2",
+                                   (payload["task_id"],)).fetchall()
+                if prior:
+                    if not allow_fix or len(prior) != 1 or prior[0]["status"] != "done":
+                        raise Conflict("Build allowance already used")
+                    original = json.loads(prior[0]["payload"])
+                    if (any(original[k] != payload[k] for k in ("task_id", "issue_author", "specification"))
+                            or original["approval_event_id"] == payload["approval_event_id"]):
+                        raise Conflict("Fix requires the same task and a new approval")
+                    fix = db.execute("SELECT * FROM review_fixes WHERE run_id=? AND fix_run_id IS NULL",
+                                     (prior[0]["run_id"],)).fetchone()
+                    if not verified or verified["sha"] != json.loads(prior[0]["result"])["commit"]:
+                        raise Conflict("Correction requires verified GitHub feedback")
+                    if verified.get("human"):
+                        if fix or not allow_fix:
+                            raise Conflict("Review changed during approval")
+                    elif not fix or verified["comment_hash"] != fix["comment_hash"] or not db.execute(
+                            "SELECT 1 FROM advisory_reviews WHERE id=? AND run_id=? AND sha=? "
+                            "AND state='posted' AND comment_id IS NOT NULL",
+                            (fix["review_id"], prior[0]["run_id"], json.loads(prior[0]["result"])["commit"])
+                    ).fetchone():
+                        raise Conflict("No posted findings for the tested commit")
             if db.execute("SELECT 1 FROM runs WHERE status IN ('queued','running','waiting') LIMIT 1").fetchone():
                 raise Busy("The runner already has an active task")
             db.execute(
                 "INSERT INTO runs(run_id,task_id,idempotency_key,payload_hash,payload,status,created_at,updated_at) VALUES(?,?,?,?,?,'queued',?,?)",
                 (str(payload["run_id"]), str(payload["task_id"]), idempotency_key, digest, normalized, now, now),
             )
+            if verified:
+                db.execute("INSERT INTO verified_revisions VALUES (?,?)", (payload["run_id"], _canonical(verified)))
+            if fix:
+                db.execute("UPDATE review_fixes SET fix_run_id=? WHERE review_id=?",
+                           (payload["run_id"], fix["review_id"]))
             db.commit()
             return self.get(str(payload["run_id"]))
         except sqlite3.IntegrityError as exc:
@@ -169,7 +370,7 @@ class TaskStore:
         finally:
             db.close()
 
-    def resume(self, run_id: str, question_id: str, answer: str, comment_id: str, approval_event_id: str) -> dict[str, Any]:
+    def resume(self, run_id: str, question_id: str, answer: str, comment_id: str, approval_event_id: str, limit=None) -> dict[str, Any]:
         answer = answer.strip()
         if not answer or not comment_id:
             raise ValueError("A non-empty answer and comment ID are required")
@@ -182,16 +383,21 @@ class TaskStore:
                     raise Conflict("Comment ID was already used with different answer data")
                 db.commit()
                 return self.get(run_id)
-            row = db.execute("SELECT status,question_id,payload FROM runs WHERE run_id=?", (run_id,)).fetchone()
+            row = db.execute("SELECT status,question_id,payload,task_id FROM runs WHERE run_id=?", (run_id,)).fetchone()
             if not row:
                 raise KeyError(run_id)
             if row["status"] != "waiting" or row["question_id"] != question_id:
                 raise Conflict("Answer does not match the current waiting question")
+            if limit is not None and self._launches(db, row["task_id"]) >= limit:
+                raise Conflict("Launch allowance for this issue is used up")
             now = _now()
             db.execute("INSERT INTO messages(run_id,kind,message_id,question_id,text,created_at) VALUES(?,'answer',?,?,?,?)", (run_id, comment_id, question_id, answer, now))
             payload = json.loads(row["payload"])
             if payload["approval_event_id"] == approval_event_id:
                 raise Conflict("A new human approval is required for an answer")
+            if db.execute("SELECT 1 FROM continuations WHERE approval=?", (approval_event_id,)).fetchone():
+                raise Conflict("Approval already consumed")
+            db.execute("INSERT INTO continuations VALUES (?,?)", (approval_event_id, run_id))
             payload["approval_event_id"] = approval_event_id
             db.execute("UPDATE runs SET status='queued',result=NULL,updated_at=?,payload=? WHERE run_id=?",
                        (now, _canonical(payload), run_id))
@@ -256,14 +462,21 @@ class TaskStore:
             ).fetchone()
             return [self._serialize(row)] if row else []
 
-    def acknowledge(self, run_id: str, updated_at: str) -> None:
+    def acknowledge(self, run_id: str, updated_at: str, outcome: str = "delivered") -> None:
         # A late receipt for a question must never hide a newer result.
         with closing(self._connect()) as db:
-            db.execute(
+            db.execute("BEGIN IMMEDIATE")
+            inserted = db.execute(
                 "INSERT OR IGNORE INTO result_receipts(run_id,updated_at) "
                 "SELECT run_id,updated_at FROM runs WHERE run_id=? AND updated_at=? "
                 "AND result IS NOT NULL", (run_id, updated_at),
             )
+            if inserted.rowcount:
+                db.execute("INSERT INTO delivery_audit VALUES (?,?,?,?)", (run_id, updated_at, outcome, _now()))
+            elif not db.execute("SELECT 1 FROM result_receipts WHERE run_id=? AND updated_at=?",
+                                (run_id, updated_at)).fetchone():
+                raise Conflict("Result changed before receipt")
+            db.commit()
 
     def results_since(self, since: str = "", limit: int = 100) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 100))
