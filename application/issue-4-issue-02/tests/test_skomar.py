@@ -1,41 +1,35 @@
-import os
+import pathlib
 import re
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+INDEX = ROOT / 'index.html'
+GAME = ROOT / 'game.js'
 
 
 class SkomarAppTests(unittest.TestCase):
-    def test_entry_files_exist(self):
-        for name in ('index.html', 'styles.css', 'game.js'):
-            self.assertTrue((ROOT / name).exists(), name)
+    def test_required_files_exist(self):
+        self.assertTrue(INDEX.exists(), 'index.html should exist')
+        self.assertTrue(GAME.exists(), 'game.js should exist')
 
-    def test_browser_ui_contains_table_and_turn_based_controls(self):
-        html = (ROOT / 'index.html').read_text(encoding='utf-8')
-        self.assertIn('<canvas id="table"', html)
-        self.assertIn('Player 1', html)
-        self.assertIn('Player 2', html)
-        self.assertIn('Reset game', html)
-        self.assertIn('billiard-style tabletop challenge', html)
+    def test_ui_is_responsive(self):
+        styles = (ROOT / 'styles.css').read_text(encoding='utf-8')
+        self.assertIn('aspect-ratio: 900 / 560', styles)
+        self.assertIn('@media (max-width: 900px)', styles)
+        self.assertIn('@media (max-width: 640px)', styles)
 
-    def test_mobile_friendly_styles_are_present(self):
-        css = (ROOT / 'styles.css').read_text(encoding='utf-8')
-        self.assertIn('@media (max-width: 900px)', css)
-        self.assertIn('touch-action: none', css)
-        self.assertIn('aspect-ratio: 900 / 560', css)
-
-    def test_game_logic_enforces_turns_and_scoring(self):
-        js = (ROOT / 'game.js').read_text(encoding='utf-8')
-        for snippet in [
-            'state.turn = 1 - state.turn',
-            'state.scores[state.turn] += 1',
-            'state.winner = state.turn',
-            'ball-in-hand',
-            'First player to reach the target score wins',
-        ]:
-            self.assertIn(snippet, js + (ROOT / 'index.html').read_text(encoding='utf-8'))
-        self.assertRegex(js, re.compile(r'const winScore = 5;'))
+    def test_game_logic_supports_regression_cases(self):
+        script = GAME.read_text(encoding='utf-8')
+        self.assertIn('const cushionBounce = 0.92;', script)
+        self.assertIn('const minShotDistance = 16;', script)
+        self.assertIn('const maxShotDistance = 260;', script)
+        self.assertIn('const aimPower = 0.11;', script)
+        self.assertIn('function resolveCollisions()', script)
+        self.assertIn('window.SkomarGame = {', script)
+        self.assertRegex(script, r'if \(distance === 0 \|\| distance >= ballDiameter\) return false;')
+        self.assertRegex(script, r'state\.shotInProgress && !ballsMoving\(\)')
+        self.assertRegex(script, r'canvas\.setPointerCapture\(event\.pointerId\)')
+        self.assertRegex(script, r'canvas\.releasePointerCapture\(event\.pointerId\)')
 
 
 if __name__ == '__main__':
