@@ -14,7 +14,7 @@
   const pocketRadius = 26;
   const ballRadius = 12;
   const ballDiameter = ballRadius * 2;
-  const friction = 0.9915;
+  const friction = 0.995;
   const cushionBounce = 0.92;
   const winScore = 5;
   const minShotDistance = 16;
@@ -58,7 +58,7 @@
     return { x: (event.clientX - rect.left) * scaleX, y: (event.clientY - rect.top) * scaleY };
   }
 
-  function ballsMoving() { return state.balls.some((ball) => Math.hypot(ball.vx, ball.vy) > 0.03); }
+  function ballsMoving() { return state.balls.some((ball) => Math.hypot(ball.vx, ball.vy) > 0.02); }
 
   function resolveWalls(ball) {
     if (ball.x < ballRadius) { ball.x = ballRadius; ball.vx = Math.abs(ball.vx) * cushionBounce; }
@@ -111,16 +111,19 @@
     const relativeVelocity = dvx * nx + dvy * ny;
     if (relativeVelocity > 0) return true;
 
-    const impulse = relativeVelocity;
-    a.vx -= impulse * nx;
-    a.vy -= impulse * ny;
-    b.vx += impulse * nx;
-    b.vy += impulse * ny;
+    const restitution = 0.98;
+    const impulse = -(1 + restitution) * relativeVelocity / 2;
+    const impulseX = impulse * nx;
+    const impulseY = impulse * ny;
+    a.vx += impulseX;
+    a.vy += impulseY;
+    b.vx -= impulseX;
+    b.vy -= impulseY;
     return true;
   }
 
   function resolveCollisions() {
-    for (let pass = 0; pass < 3; pass += 1) {
+    for (let pass = 0; pass < 4; pass += 1) {
       let anyCollision = false;
       for (let i = 0; i < state.balls.length; i += 1) {
         for (let j = i + 1; j < state.balls.length; j += 1) {
@@ -131,21 +134,25 @@
     }
   }
 
+  function advancePhysics() {
+    for (const ball of state.balls) {
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+      ball.vx *= friction;
+      ball.vy *= friction;
+      if (Math.abs(ball.vx) < 0.005) ball.vx = 0;
+      if (Math.abs(ball.vy) < 0.005) ball.vy = 0;
+      resolveWalls(ball);
+    }
+    resolveCollisions();
+    for (let i = state.balls.length - 1; i >= 0; i -= 1) {
+      handlePocketing(state.balls[i], i);
+    }
+  }
+
   function step() {
     if (!state.winner) {
-      for (const ball of state.balls) {
-        ball.x += ball.vx;
-        ball.y += ball.vy;
-        ball.vx *= friction;
-        ball.vy *= friction;
-        if (Math.abs(ball.vx) < 0.005) ball.vx = 0;
-        if (Math.abs(ball.vy) < 0.005) ball.vy = 0;
-        resolveWalls(ball);
-      }
-      resolveCollisions();
-      for (let i = state.balls.length - 1; i >= 0; i -= 1) {
-        handlePocketing(state.balls[i], i);
-      }
+      advancePhysics();
       if (state.shotInProgress && !ballsMoving()) {
         state.shotInProgress = false;
         if (!state.winner) {
@@ -187,9 +194,10 @@
     const dx = cue.x - state.pointer.x;
     const dy = cue.y - state.pointer.y;
     const distance = Math.min(Math.hypot(dx, dy), maxShotDistance);
+    const length = Math.hypot(dx, dy) || 1;
     const lineEnd = {
-      x: cue.x + (dx / Math.hypot(dx, dy || 1)) * distance,
-      y: cue.y + (dy / Math.hypot(dx, dy || 1)) * distance
+      x: cue.x + (dx / length) * distance,
+      y: cue.y + (dy / length) * distance
     };
     ctx.beginPath();
     ctx.setLineDash([10, 8]);
@@ -208,7 +216,21 @@
     ctx.stroke();
   }
 
-  function draw() { drawTable(); drawAim(); drawBalls(); }
+  function drawPowerMeter() {
+    if (!state.aiming || !state.pointer || state.winner) return;
+    const cue = state.balls[0];
+    const strength = Math.min(Math.max(Math.hypot(cue.x - state.pointer.x, cue.y - state.pointer.y), minShotDistance), maxShotDistance);
+    const pct = (strength - minShotDistance) / (maxShotDistance - minShotDistance);
+    const meterX = 24;
+    const meterY = canvas.height - 18;
+    const meterWidth = canvas.width - 48;
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    roundRect(meterX, meterY, meterWidth, 8, 4, true, false);
+    ctx.fillStyle = '#f4d35e';
+    roundRect(meterX, meterY, meterWidth * pct, 8, 4, true, false);
+  }
+
+  function draw() { drawTable(); drawAim(); drawBalls(); drawPowerMeter(); }
 
   function roundRect(x, y, width, height, radius, fill, stroke) {
     const r = Math.min(radius, width / 2, height / 2);
@@ -239,6 +261,9 @@
   canvas.addEventListener('pointermove', (event) => {
     if (!state.aiming) return;
     state.pointer = getPointerPosition(event);
+    const cue = state.balls[0];
+    const shotStrength = Math.min(Math.max(Math.hypot(cue.x - state.pointer.x, cue.y - state.pointer.y), minShotDistance), maxShotDistance);
+    updateHud(`Player ${state.turn + 1} aiming with power ${Math.round((shotStrength / maxShotDistance) * 100)}%.`);
   });
 
   canvas.addEventListener('pointerup', (event) => {
@@ -270,20 +295,8 @@
     resolveWalls,
     collide,
     stepOnce: () => {
-      if (state.winner) return;
-      for (const ball of state.balls) {
-        ball.x += ball.vx;
-        ball.y += ball.vy;
-        ball.vx *= friction;
-        ball.vy *= friction;
-        if (Math.abs(ball.vx) < 0.005) ball.vx = 0;
-        if (Math.abs(ball.vy) < 0.005) ball.vy = 0;
-        resolveWalls(ball);
-      }
-      resolveCollisions();
-      for (let i = state.balls.length - 1; i >= 0; i -= 1) {
-        handlePocketing(state.balls[i], i);
-      }
+      if (state.winner) return state;
+      advancePhysics();
       if (state.shotInProgress && !ballsMoving()) {
         state.shotInProgress = false;
         if (!state.winner) {

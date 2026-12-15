@@ -1,37 +1,30 @@
 :root {
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  --bg: #0d0f12;
-  --panel: #14181d;
-  --felt: #0f6b4a;
-  --rail: #5b371a;
-  --text: #f4efe4;
-  --muted: #c7cfcd;
+  font-family: Inter, system-ui, sans-serif;
+  --bg: #0b1116;
+  --text: #f7f7f7;
+  --muted: #c9d1d9;
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: radial-gradient(circle at top, #17202a, var(--bg)); color: var(--text); }
-body { min-height: 100vh; }
-button { font: inherit; }
-
+html, body { margin: 0; min-height: 100%; background: radial-gradient(circle at top, #14202b 0%, var(--bg) 55%); color: var(--text); }
+body { padding: 16px; }
+button, canvas { touch-action: manipulation; }
 .app-shell {
-  min-height: 100vh;
-  padding: clamp(12px, 2vw, 24px);
+  max-width: 1200px;
+  margin: 0 auto;
   display: grid;
   gap: 16px;
 }
-
 .topbar {
   display: flex;
+  align-items: start;
   justify-content: space-between;
   gap: 16px;
-  align-items: end;
   flex-wrap: wrap;
 }
-
 .topbar h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.6rem); }
 .topbar p { margin: 4px 0 0; color: var(--muted); }
-
 .scoreboard {
   display: grid;
   grid-template-columns: repeat(3, minmax(96px, auto));
@@ -41,41 +34,35 @@ button { font: inherit; }
   background: rgba(20, 24, 29, 0.8);
   backdrop-filter: blur(8px);
 }
-
 .scoreboard div { display: grid; gap: 2px; text-align: center; }
 .scoreboard span { font-size: 0.82rem; color: var(--muted); }
 .scoreboard strong { font-size: 1.15rem; }
-
 .game-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
   gap: 16px;
   align-items: start;
 }
-
 .table-frame, .rules {
   background: rgba(20, 24, 29, 0.88);
   border-radius: 20px;
   padding: 14px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
 }
-
 .table-frame {
   display: grid;
   gap: 12px;
   min-width: 0;
 }
-
 #table {
-  width: 100%;
+  width: min(100%, 100vw - 32px);
+  max-height: calc(100svh - 250px);
   aspect-ratio: 900 / 560;
   height: auto;
   display: block;
   border-radius: 16px;
-  touch-action: none;
   background: #0f6b4a;
 }
-
 .hud {
   display: flex;
   justify-content: space-between;
@@ -83,7 +70,6 @@ button { font: inherit; }
   align-items: center;
   flex-wrap: wrap;
 }
-
 #message { color: var(--muted); }
 #reset {
   border: 0;
@@ -92,17 +78,16 @@ button { font: inherit; }
   color: #101010;
   background: #f4d35e;
 }
-
 .rules h2 { margin-top: 0; }
 .rules ul { padding-left: 18px; color: var(--muted); line-height: 1.5; }
 .mobile-note { color: var(--muted); }
-
 @media (max-width: 900px) {
   .game-layout { grid-template-columns: 1fr; }
   .rules { order: -1; }
+  #table { width: 100%; max-height: none; }
 }
-
 @media (max-width: 640px) {
+  body { padding: 10px; }
   .hud { flex-direction: column; align-items: stretch; }
   #reset { width: 100%; }
   .scoreboard { grid-template-columns: 1fr 1fr; }
