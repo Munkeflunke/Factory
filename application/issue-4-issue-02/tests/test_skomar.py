@@ -1,4 +1,5 @@
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -21,17 +22,27 @@ class SkomarAppTests(unittest.TestCase):
         self.assertIn('@media (max-width: 640px)', styles)
         self.assertIn('touch-action: manipulation', styles)
 
+    def test_game_implements_three_balls_and_five_pins(self):
+        script = GAME.read_text(encoding='utf-8')
+        self.assertIn("const pinCross = [", script)
+        self.assertEqual(len(re.findall(r"category: 'white'", script)), 2)
+        self.assertEqual(len(re.findall(r"id: 'pin-", script)), 5)
+        self.assertIn("const redBall = () => ({ id: 'red'", script)
+        self.assertIn("state.balls = [cueBall(), redBall(), ...whiteBalls()];", script)
+        self.assertIn("state.pins = pins();", script)
+        self.assertIn("state.balls[0]", script)
+
     def test_game_rules_match_skomar_summary(self):
         script = GAME.read_text(encoding='utf-8')
         self.assertIn('const targetScore = 70;', script)
-        self.assertIn("state.scores[1 - state.turn] += 4;", script)
-        self.assertIn("state.scores[state.turn] += 2;", script)
-        self.assertIn("state.scores[state.turn] += 2 * hitPins;", script)
-        self.assertIn("state.winner = state.turn;", script)
+        self.assertIn('state.scores[1 - state.turn] += 4;', script)
+        self.assertIn('state.scores[state.turn] += 2;', script)
+        self.assertIn('state.scores[state.turn] += pinHits * 2;', script)
+        self.assertIn('state.scores[state.turn] += 16;', script)
+        self.assertIn('state.scores[state.turn] += 6;', script)
+        self.assertIn('state.winner = state.turn;', script)
         self.assertIn("if (ball.category === 'red')", script)
         self.assertIn("if (ball.category === 'white')", script)
-        self.assertIn("if (ball.category === 'pin')", script)
-        self.assertIn('state.lastShot = { cuePocketed: false, pocketedBalls: [], hitWhite: false, hitRed: false, hitPins: 0 };', script)
         self.assertIn('evaluateShot();', script)
 
     def test_page_explains_mobile_play_and_rules(self):

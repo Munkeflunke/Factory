@@ -14,37 +14,43 @@
   ];
   const pocketRadius = 27;
   const ballRadius = 12;
-  const ballDiameter = ballRadius * 2;
   const friction = 0.992;
-  const cushionBounce = 0.93;
+  const cushionBounce = 0.94;
   const minShotDistance = 16;
   const maxShotDistance = 260;
-  const aimPower = 0.115;
+  const aimPower = 0.112;
   const targetScore = 70;
+  const pinCross = [
+    { id: 'pin-north', x: 640, y: 230 },
+    { id: 'pin-west', x: 610, y: 280 },
+    { id: 'pin-center', x: 640, y: 280 },
+    { id: 'pin-east', x: 670, y: 280 },
+    { id: 'pin-south', x: 640, y: 330 }
+  ];
+
   const state = {
     balls: [],
+    pins: [],
     turn: 0,
     scores: [0, 0],
     aiming: false,
     shotInProgress: false,
     pointer: null,
     winner: null,
-    lastShot: null,
-    awaitingResult: false
+    lastShot: null
   };
 
   const cueBall = () => ({ id: 'cue', x: 220, y: 280, vx: 0, vy: 0, color: '#f5f1e8', cue: true, pocketed: false });
-  const targetBalls = () => [
-    { id: 'red', x: 612, y: 280, vx: 0, vy: 0, color: '#d94848', pocketed: false, category: 'red' },
-    { id: 'white-2', x: 672, y: 250, vx: 0, vy: 0, color: '#f0efe8', pocketed: false, category: 'white' },
-    { id: 'white-3', x: 672, y: 310, vx: 0, vy: 0, color: '#f0efe8', pocketed: false, category: 'white' },
-    { id: 'k1', x: 726, y: 224, vx: 0, vy: 0, color: '#f7b731', pocketed: false, category: 'pin' },
-    { id: 'k2', x: 726, y: 280, vx: 0, vy: 0, color: '#4ecdc4', pocketed: false, category: 'pin' },
-    { id: 'k3', x: 726, y: 336, vx: 0, vy: 0, color: '#9b5de5', pocketed: false, category: 'pin' }
+  const redBall = () => ({ id: 'red', x: 430, y: 280, vx: 0, vy: 0, color: '#d94848', pocketed: false, category: 'red' });
+  const whiteBalls = () => [
+    { id: 'white-1', x: 300, y: 245, vx: 0, vy: 0, color: '#f0efe8', pocketed: false, category: 'white' },
+    { id: 'white-2', x: 300, y: 315, vx: 0, vy: 0, color: '#f0efe8', pocketed: false, category: 'white' }
   ];
+  const pins = () => pinCross.map((pin) => ({ ...pin, vx: 0, vy: 0, standing: true }));
 
   function resetGame() {
-    state.balls = [cueBall(), ...targetBalls()];
+    state.balls = [cueBall(), redBall(), ...whiteBalls()];
+    state.pins = pins();
     state.turn = 0;
     state.scores = [0, 0];
     state.aiming = false;
@@ -52,8 +58,7 @@
     state.pointer = null;
     state.winner = null;
     state.lastShot = null;
-    state.awaitingResult = false;
-    updateHud('Aim the red ball into a white ball, then let the bander do the rest.');
+    updateHud('Aim the red ball directly. White balls and cushions create scoring chances on the pins.');
     syncScores();
   }
 
@@ -75,7 +80,7 @@
   }
 
   function ballsMoving() {
-    return state.balls.some((ball) => Math.hypot(ball.vx, ball.vy) > 0.02);
+    return state.balls.some((ball) => Math.hypot(ball.vx, ball.vy) > 0.02) || state.pins.some((pin) => Math.hypot(pin.vx, pin.vy) > 0.02);
   }
 
   function resolveWalls(ball) {
@@ -83,6 +88,13 @@
     if (ball.x > board.right - ballRadius) { ball.x = board.right - ballRadius; ball.vx = -Math.abs(ball.vx) * cushionBounce; }
     if (ball.y < board.top + ballRadius) { ball.y = board.top + ballRadius; ball.vy = Math.abs(ball.vy) * cushionBounce; }
     if (ball.y > board.bottom - ballRadius) { ball.y = board.bottom - ballRadius; ball.vy = -Math.abs(ball.vy) * cushionBounce; }
+  }
+
+  function resolvePinWalls(pin) {
+    if (pin.x < board.left + 8) { pin.x = board.left + 8; pin.vx = Math.abs(pin.vx) * cushionBounce; }
+    if (pin.x > board.right - 8) { pin.x = board.right - 8; pin.vx = -Math.abs(pin.vx) * cushionBounce; }
+    if (pin.y < board.top + 8) { pin.y = board.top + 8; pin.vy = Math.abs(pin.vy) * cushionBounce; }
+    if (pin.y > board.bottom - 8) { pin.y = board.bottom - 8; pin.vy = -Math.abs(pin.vy) * cushionBounce; }
   }
 
   function pocketForBall(ball) {
@@ -94,141 +106,179 @@
     return null;
   }
 
-  function scorePocketedBall(ball, pocketedBalls) {
+  function transferMotion(first, second) {
+    const dx = second.x - first.x;
+    const dy = second.y - first.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    const overlap = ballRadius * 2 - distance;
+    const nx = dx / distance;
+    const ny = dy / distance;
+    if (overlap > 0) {
+      first.x -= nx * (overlap / 2);
+      first.y -= ny * (overlap / 2);
+      second.x += nx * (overlap / 2);
+      second.y += ny * (overlap / 2);
+    }
+    const relativeVelocity = (first.vx - second.vx) * nx + (first.vy - second.vy) * ny;
+    if (relativeVelocity <= 0) return;
+    first.vx -= relativeVelocity * nx;
+    first.vy -= relativeVelocity * ny;
+    second.vx += relativeVelocity * nx;
+    second.vy += relativeVelocity * ny;
+  }
+
+  function collideBalls() {
+    const activeBalls = state.balls.filter((ball) => !ball.pocketed);
+    for (let index = 0; index < activeBalls.length; index += 1) {
+      for (let other = index + 1; other < activeBalls.length; other += 1) {
+        const ballA = activeBalls[index];
+        const ballB = activeBalls[other];
+        const distance = Math.hypot(ballA.x - ballB.x, ballA.y - ballB.y);
+        if (distance < ballRadius * 2 - 0.1) transferMotion(ballA, ballB);
+      }
+    }
+  }
+
+  function collidePins() {
+    for (const pin of state.pins) {
+      if (!pin.standing) continue;
+      for (const ball of state.balls) {
+        if (ball.pocketed) continue;
+        const distance = Math.hypot(ball.x - pin.x, ball.y - pin.y);
+        if (distance < ballRadius + 6) {
+          const dx = pin.x - ball.x;
+          const dy = pin.y - ball.y;
+          const length = Math.hypot(dx, dy) || 1;
+          const impulse = Math.max(Math.hypot(ball.vx, ball.vy), 3.5);
+          pin.vx += (dx / length) * impulse * 0.6;
+          pin.vy += (dy / length) * impulse * 0.6;
+          pin.standing = false;
+          state.lastShot.pinHits += 1;
+          if (pin.id === 'pin-center') state.lastShot.kingDown = true;
+        }
+      }
+    }
+  }
+
+  function scorePocketedBall(ball) {
     if (ball.category === 'red') {
       state.scores[1 - state.turn] += 4;
-      pocketedBalls.push('red');
-      updateHud(`Red ball pocketed by Player ${state.turn + 1}; 4 points to Player ${2 - state.turn}.`);
+      state.lastShot.redPocketed = true;
+      updateHud(`Red ball pocketed. Player ${2 - state.turn} gains 4 points.`);
       return;
     }
     if (ball.category === 'white') {
       state.scores[state.turn] += 2;
-      pocketedBalls.push('white');
-      updateHud(`White ball pocketed; Player ${state.turn + 1} gains 2 points.`);
+      state.lastShot.whitePocketed += 1;
+      updateHud(`White ball pocketed. Player ${state.turn + 1} gains 2 points.`);
+    }
+  }
+
+  function scorePinResult() {
+    const { pinHits, kingDown, allPinsDown, redPocketed, whitePocketed, touchedCushion } = state.lastShot;
+    if (allPinsDown) {
+      state.scores[state.turn] += 16;
+      updateHud(`All five kegler fell. Player ${state.turn + 1} gains 16 points.`);
       return;
     }
-    if (ball.id === 'k2') {
-      state.scores[state.turn] += 2;
-      pocketedBalls.push('pin');
-      updateHud(`Kegle down; Player ${state.turn + 1} gains 2 points.`);
+    if (kingDown && pinHits === 1) {
+      state.scores[state.turn] += 6;
+      updateHud(`The king fell alone. Player ${state.turn + 1} gains 6 points.`);
       return;
     }
-    if (ball.id === 'k1') {
-      state.scores[state.turn] += 2;
-      pocketedBalls.push('pin');
-      updateHud(`Kegle down; Player ${state.turn + 1} gains 2 points.`);
+    if (redPocketed || whitePocketed > 0) return;
+    if (pinHits > 0) {
+      state.scores[state.turn] += pinHits * 2;
+      updateHud(`Pins fell. Player ${state.turn + 1} gains ${pinHits * 2} points.`);
       return;
     }
-    if (ball.id === 'k3') {
-      state.scores[state.turn] += 2;
-      pocketedBalls.push('pin');
-      updateHud(`Kegle down; Player ${state.turn + 1} gains 2 points.`);
+    if (touchedCushion && state.lastShot.hitWhite) {
+      state.scores[1 - state.turn] += 4;
+      updateHud(`Skæve/direct hit. Player ${2 - state.turn} gains 4 points.`);
+      return;
+    }
+    if (state.lastShot.hitWhite && !state.lastShot.hitRed) {
+      state.scores[1 - state.turn] += 4;
+      updateHud(`White contact without red. Player ${2 - state.turn} gains 4 points.`);
     }
   }
 
   function evaluateShot() {
     if (!state.lastShot) return;
-    const { cuePocketed, pocketedBalls, hitWhite, hitRed, hitPins } = state.lastShot;
-    if (cuePocketed || hitRed) {
-      state.scores[1 - state.turn] += 2;
-      updateHud('Foul! Cue or red ball contact gives the opponent 2 points.');
-    } else if (hitWhite) {
-      state.scores[state.turn] += 4;
-      updateHud(`Player ${state.turn + 1} hit the other white ball for 4 points.`);
-    } else if (hitPins) {
-      state.scores[state.turn] += 2 * hitPins;
-      updateHud(`Player ${state.turn + 1} knocked down ${hitPins} kegler.`);
-    } else if (pocketedBalls.length > 0) {
-      updateHud(`Player ${state.turn + 1} pocketed ${pocketedBalls.length} ball(s).`);
-    } else {
-      updateHud(`Player ${state.turn + 1} missed.`);
+    if (state.lastShot.redPocketed || state.lastShot.whitePocketed > 0) {
+      if (state.lastShot.redPocketed && state.lastShot.whitePocketed > 0) {
+        state.scores[state.turn] += 0;
+      }
+      if (state.lastShot.redPocketed) state.lastShot.hitRed = true;
     }
-
+    if (state.lastShot.redPocketed) {
+      state.lastShot.cannotCombine = true;
+      state.lastShot.whitePocketed = 0;
+    }
+    scorePinResult();
     if (state.scores[state.turn] >= targetScore) {
       state.winner = state.turn;
-      updateHud(`Player ${state.turn + 1} wins Skomar!`);
-    }
-    syncScores();
-    state.lastShot = null;
-  }
-
-  function collide(a, b) {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance === 0 || distance >= ballDiameter) return false;
-    const nx = dx / distance;
-    const ny = dy / distance;
-    const overlap = ballDiameter - distance;
-    a.x -= nx * overlap / 2;
-    a.y -= ny * overlap / 2;
-    b.x += nx * overlap / 2;
-    b.y += ny * overlap / 2;
-
-    const dvx = a.vx - b.vx;
-    const dvy = a.vy - b.vy;
-    const relativeVelocity = dvx * nx + dvy * ny;
-    if (relativeVelocity > 0) return true;
-
-    const restitution = 0.98;
-    const impulse = -(1 + restitution) * relativeVelocity / 2;
-    const impulseX = impulse * nx;
-    const impulseY = impulse * ny;
-    a.vx += impulseX;
-    a.vy += impulseY;
-    b.vx -= impulseX;
-    b.vy -= impulseY;
-    return true;
-  }
-
-  function resolveCollisions() {
-    for (let pass = 0; pass < 4; pass += 1) {
-      let anyCollision = false;
-      for (let i = 0; i < state.balls.length; i += 1) {
-        for (let j = i + 1; j < state.balls.length; j += 1) {
-          anyCollision = collide(state.balls[i], state.balls[j]) || anyCollision;
-        }
-      }
-      if (!anyCollision) break;
-    }
-  }
-
-  function handlePocketing(ball, index, pocketedBalls) {
-    const pocket = pocketForBall(ball);
-    if (!pocket) return;
-    ball.pocketed = true;
-    if (ball.cue) {
-      state.lastShot.cuePocketed = true;
-      ball.x = 220;
-      ball.y = 280;
-      ball.vx = 0;
-      ball.vy = 0;
+      updateHud(`Player ${state.turn + 1} wins with ${state.scores[state.turn]} points.`);
       return;
     }
-    if (ball.category === 'white') state.lastShot.hitWhite = true;
-    if (ball.category === 'pin') state.lastShot.hitPins += ball.id === 'k2' ? 3 : 1;
-    if (ball.category === 'red') state.lastShot.hitRed = true;
-    pocketedBalls.push(ball.id);
-    scorePocketedBall(ball, pocketedBalls);
-    state.balls.splice(index, 1);
+    state.turn = 1 - state.turn;
+    syncScores();
+    updateHud(`Player ${state.turn + 1}'s turn.`);
   }
 
   function advancePhysics() {
-    if (!state.lastShot) {
-      state.lastShot = { cuePocketed: false, pocketedBalls: [], hitWhite: false, hitRed: false, hitPins: 0 };
-    }
     for (const ball of state.balls) {
+      if (ball.pocketed) continue;
       ball.x += ball.vx;
       ball.y += ball.vy;
       ball.vx *= friction;
       ball.vy *= friction;
-      if (Math.abs(ball.vx) < 0.005) ball.vx = 0;
-      if (Math.abs(ball.vy) < 0.005) ball.vy = 0;
+      if (Math.hypot(ball.vx, ball.vy) < 0.02) {
+        ball.vx = 0;
+        ball.vy = 0;
+      }
       resolveWalls(ball);
+      if (ball === state.balls[0] && pocketForBall(ball)) {
+        ball.pocketed = true;
+        ball.vx = 0;
+        ball.vy = 0;
+        state.lastShot.cuePocketed = true;
+        updateHud('Cue ball pocketed. Turn ends and the cue ball resets.');
+      }
+      if (ball !== state.balls[0] && pocketForBall(ball)) {
+        ball.pocketed = true;
+        ball.vx = 0;
+        ball.vy = 0;
+        scorePocketedBall(ball);
+      }
     }
-    resolveCollisions();
-    for (let i = state.balls.length - 1; i >= 0; i -= 1) {
-      handlePocketing(state.balls[i], i, state.lastShot.pocketedBalls);
+    collideBalls();
+    collidePins();
+    for (const pin of state.pins) {
+      if (!pin.standing) {
+        pin.x += pin.vx;
+        pin.y += pin.vy;
+        pin.vx *= 0.96;
+        pin.vy *= 0.96;
+        resolvePinWalls(pin);
+        if (Math.hypot(pin.vx, pin.vy) < 0.02) {
+          pin.vx = 0;
+          pin.vy = 0;
+        }
+      }
+    }
+    state.lastShot.allPinsDown = state.pins.every((pin) => !pin.standing);
+    state.lastShot.touchedCushion = state.lastShot.touchedCushion || state.balls.some((ball) => !ball.pocketed && (ball.x <= board.left + ballRadius || ball.x >= board.right - ballRadius || ball.y <= board.top + ballRadius || ball.y >= board.bottom - ballRadius));
+  }
+
+  function resetCueIfNeeded() {
+    const cue = state.balls[0];
+    if (cue.pocketed) {
+      cue.pocketed = false;
+      cue.x = 220;
+      cue.y = 280;
+      cue.vx = 0;
+      cue.vy = 0;
     }
   }
 
@@ -238,11 +288,7 @@
       if (state.shotInProgress && !ballsMoving()) {
         state.shotInProgress = false;
         evaluateShot();
-        if (!state.winner) {
-          state.turn = 1 - state.turn;
-          updateHud(`Player ${state.turn + 1}'s turn.`);
-          syncScores();
-        }
+        resetCueIfNeeded();
       }
     }
     draw();
@@ -259,20 +305,34 @@
     pockets.forEach((pocket) => { ctx.beginPath(); ctx.arc(pocket.x, pocket.y, pocketRadius, 0, Math.PI * 2); ctx.fill(); });
   }
 
-  function drawBallSymbol(ball) {
-    if (ball.category !== 'pin') return;
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-    ctx.lineWidth = 2;
+  function drawPin(pin) {
+    if (!pin.standing && Math.hypot(pin.vx, pin.vy) === 0) return;
+    ctx.save();
+    ctx.translate(pin.x, pin.y);
+    const angle = Math.atan2(pin.vy, pin.vx) || 0;
+    ctx.rotate(angle);
+    ctx.fillStyle = '#e9d8a6';
     ctx.beginPath();
-    ctx.moveTo(ball.x - 4, ball.y - 4);
-    ctx.lineTo(ball.x + 4, ball.y + 4);
-    ctx.moveTo(ball.x + 4, ball.y - 4);
-    ctx.lineTo(ball.x - 4, ball.y + 4);
-    ctx.stroke();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(10, 8);
+    ctx.lineTo(-10, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#b08968';
+    ctx.fillRect(-4, 8, 8, 6);
+    ctx.restore();
+    if (!pin.standing) {
+      ctx.strokeStyle = '#f4d35e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pin.x, pin.y, 11, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   function drawBalls() {
     for (const ball of state.balls) {
+      if (ball.pocketed) continue;
       ctx.beginPath();
       ctx.fillStyle = ball.color;
       ctx.arc(ball.x, ball.y, ballRadius, 0, Math.PI * 2);
@@ -280,8 +340,8 @@
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 2;
       ctx.stroke();
-      drawBallSymbol(ball);
     }
+    state.pins.forEach(drawPin);
   }
 
   function drawAim() {
@@ -291,10 +351,7 @@
     const dy = cue.y - state.pointer.y;
     const distance = Math.min(Math.hypot(dx, dy), maxShotDistance);
     const length = Math.hypot(dx, dy) || 1;
-    const lineEnd = {
-      x: cue.x + (dx / length) * distance,
-      y: cue.y + (dy / length) * distance
-    };
+    const lineEnd = { x: cue.x + (dx / length) * distance, y: cue.y + (dy / length) * distance };
     ctx.beginPath();
     ctx.setLineDash([10, 8]);
     ctx.moveTo(cue.x, cue.y);
@@ -303,13 +360,6 @@
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.setLineDash([]);
-
-    ctx.beginPath();
-    ctx.moveTo(cue.x, cue.y);
-    ctx.lineTo(state.pointer.x, state.pointer.y);
-    ctx.strokeStyle = 'rgba(244, 211, 94, 0.22)';
-    ctx.lineWidth = 10;
-    ctx.stroke();
   }
 
   function drawPowerMeter() {
@@ -376,7 +426,7 @@
     state.aiming = false;
     state.pointer = null;
     state.shotInProgress = true;
-    state.lastShot = { cuePocketed: false, pocketedBalls: [], hitWhite: false, hitRed: false, hitPins: 0 };
+    state.lastShot = { cuePocketed: false, redPocketed: false, whitePocketed: 0, pinHits: 0, kingDown: false, allPinsDown: false, touchedCushion: false, hitWhite: false, hitRed: false };
     updateHud(`Player ${state.turn + 1} shot.`);
     if (event.pointerId !== undefined) canvas.releasePointerCapture(event.pointerId);
   });
@@ -390,18 +440,14 @@
     canShoot,
     getPointerPosition,
     resolveWalls,
-    collide,
+    collideBalls,
     stepOnce: () => {
       if (state.winner) return state;
       advancePhysics();
       if (state.shotInProgress && !ballsMoving()) {
         state.shotInProgress = false;
         evaluateShot();
-        if (!state.winner) {
-          state.turn = 1 - state.turn;
-          updateHud(`Player ${state.turn + 1}'s turn.`);
-          syncScores();
-        }
+        resetCueIfNeeded();
       }
       return state;
     }
