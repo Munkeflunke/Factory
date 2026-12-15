@@ -286,7 +286,7 @@ def render(review, report, context):
                  "Review covers the supplied patch and test output only. Verify uncertain behavior manually.")
     if findings and decision != "finished" and context.get("offer_fix"):
         lines.extend(["### Send these fixes to Codex",
-                      "To request one fix pass for all findings, replace **Your QA** with "
+                      "To request a fix pass for all findings, replace **Your QA** with "
                       "**Approved** on the issue. Leave any scope limits in a PR comment "
                       "before approval. Codex will use this branch and PR."])
     if sum(map(len, lines)) > 50000:
@@ -365,7 +365,7 @@ def prepare(db, store, config, body):
         context = dict(criteria=data["criteria"], required=data["required"], locations=locations, flagged=bool(data["flagged_files"]),
                        regression_proven=data.get("regression_proven"),
                        previous=[f["id"] for f in data.get("previous_findings", [])],
-                       offer_fix=config.offer_fix and not previous)
+                       offer_fix=config.offer_fix and (not previous or config.launch_limit == 0))
         if body.get("preview") is True:
             return dict(pr=pr, issue=issue, sha=sha, base=base)
         claim = uuid.uuid4().hex

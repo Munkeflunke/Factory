@@ -179,17 +179,17 @@ class TaskStore:
                 raise Conflict("Review receipt missing")
             return dict(review, findings=json.loads(link["findings"]), comment_hash=link["comment_hash"])
 
-    def correction_context(self, payload, key):
-        """Freeze the original tested identity before any network reads."""
+    def correction_context(self, payload, key, repeat=False):
+        """Freeze the latest tested identity before any network reads."""
         with closing(self._connect()) as db:
             if db.execute("SELECT 1 FROM runs WHERE idempotency_key=?", (key,)).fetchone():
                 return None
-            runs = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE LIMIT 2",
+            runs = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE ORDER BY rowid DESC LIMIT 2",
                               (payload["task_id"],)).fetchall()
             if not runs:
                 return None
-            if len(runs) != 1 or runs[0]["status"] != "done":
-                raise Conflict("Expected a single completed task")
+            if (len(runs) != 1 and not repeat) or runs[0]["status"] != "done":
+                raise Conflict("Expected a completed task with a correction available")
             first = runs[0]
             original = json.loads(first["payload"])
             if (any(original[k] != payload[k] for k in ("task_id", "issue_author", "specification"))
@@ -198,13 +198,25 @@ class TaskStore:
             head = json.loads(first["result"])["commit"]
             link = db.execute("SELECT * FROM review_fixes WHERE run_id=?", (first["run_id"],)).fetchone()
             if not link:
-                return head, None
+                return head, None, original["approval_event_id"]
             row = db.execute("SELECT pr, sha, base, comment_id FROM advisory_reviews "
                              "WHERE id=? AND run_id=? AND sha=? AND state='posted'",
                              (link["review_id"], first["run_id"], head)).fetchone()
             if not row:
                 raise Conflict("Reconcile pending review receipt before correction")
-            return head, dict(row, comment_hash=link["comment_hash"], findings=json.loads(link["findings"]))
+            return (head, dict(row, comment_hash=link["comment_hash"], findings=json.loads(link["findings"])),
+                    original["approval_event_id"])
+
+    def continued(self, run_id) -> bool:
+        """True when a later human approval retried or resumed this run."""
+        with closing(self._connect()) as db:
+            return bool(db.execute("SELECT 1 FROM continuations WHERE run_id=?", (run_id,)).fetchone())
+
+    def refresh_feedback(self, run_id, fix, feedback):
+        """Record the feedback a newer approval covers, so the next review sees the same text."""
+        with closing(self._connect()) as db:
+            db.execute("INSERT OR REPLACE INTO verified_revisions VALUES (?,?)",
+                       (run_id, _canonical(dict(fix, feedback=feedback))))
 
     @staticmethod
     def _launches(db, task_id) -> int:
@@ -260,7 +272,7 @@ class TaskStore:
             db.commit()
             return self.get(row["run_id"])
 
-    def submit(self, payload: dict[str, Any], idempotency_key: str, *, first_only=False, allow_fix=False, verified=None, issue_limit=1) -> dict[str, Any]:
+    def submit(self, payload: dict[str, Any], idempotency_key: str, *, first_only=False, allow_fix=False, verified=None, issue_limit=1, repeat_fix=False) -> dict[str, Any]:
         if not isinstance(payload, dict) or not idempotency_key:
             raise ValueError("A JSON task and Idempotency-Key are required")
         for field in ("task_id", "run_id", "repository", "issue_number", "issue_author", "title", "specification"):
@@ -286,10 +298,10 @@ class TaskStore:
                                         "ORDER BY rowid LIMIT ?", (payload["repository"], issue_limit))
                 if payload["issue_number"] not in {row[0] for row in authorized}:
                     raise Conflict("Outside the authorized issues")
-                prior = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE LIMIT 2",
+                prior = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE ORDER BY rowid DESC LIMIT 2",
                                    (payload["task_id"],)).fetchall()
                 if prior:
-                    if not allow_fix or len(prior) != 1 or prior[0]["status"] != "done":
+                    if not allow_fix or (len(prior) != 1 and not repeat_fix) or prior[0]["status"] != "done":
                         raise Conflict("Build allowance already used")
                     original = json.loads(prior[0]["payload"])
                     if (any(original[k] != payload[k] for k in ("task_id", "issue_author", "specification"))

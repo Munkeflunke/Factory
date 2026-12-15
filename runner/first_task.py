@@ -44,13 +44,17 @@ def check_models(key):
 @contextmanager
 def factory_servers(root, store, worker, *, enable_build, review_limit, allow_fix,
                     build_port=8787, review_port=8788, continuation=None, issue_limit=1,
-                    launch_limit=1, base_branch="main"):
+                    launch_limit=1, base_branch="main", until_done=False):
     """Bind both loopback endpoints before admitting work or recovering a run."""
     if not 1 <= issue_limit <= 5:
         raise ValueError("Invalid issue allowance")
     if not 1 <= launch_limit <= 5:
         raise ValueError("Invalid launch allowance")
-    if review_limit not in (0, 1, 2) or (review_limit == 2) != allow_fix:
+    if until_done:
+        if not allow_fix or not enable_build:
+            raise ValueError("Continuing until done requires build and correction permission")
+        launch_limit = 0
+    elif review_limit not in (0, 1, 2) or (review_limit == 2) != allow_fix:
         raise ValueError("A second review requires exactly one authorized correction")
     if allow_fix and not enable_build:
         raise ValueError("A correction requires build permission")
@@ -66,7 +70,8 @@ def factory_servers(root, store, worker, *, enable_build, review_limit, allow_fi
                          base_branch=base_branch)
     review = RunnerConfig("", REPOSITORY, AUTHOR, repository_path=root / "checkout",
                           review_only=True, review_digest=review_digest,
-                          review_limit=review_limit * issue_limit, offer_fix=allow_fix, issue_limit=issue_limit)
+                          review_limit=None if until_done else review_limit * issue_limit,
+                          offer_fix=allow_fix, issue_limit=issue_limit, launch_limit=launch_limit)
     with create_server(build, store, worker.wake, ("127.0.0.1", build_port)) as tasks:
         with create_server(review, store, address=("127.0.0.1", review_port)) as reviews:
             if enable_build:
@@ -107,6 +112,8 @@ def main(argv=None, *, unified=False):
         parser.add_argument("--issue-limit", type=int, default=1, choices=range(1, 6))
         parser.add_argument("--launch-limit", type=int, default=1, choices=range(1, 6),
                             help="Coding launches per issue. Each needs its own fresh human approval")
+        parser.add_argument("--until-done", action="store_true",
+                            help="No round limit. Each build still needs a new human Approved label")
         parser.add_argument("--continue-approval", help="One GitHub approval event ID for a resume or stuck retry")
         parser.add_argument("--review-limit", type=int, default=0, choices=(0, 1, 2))
     args = parser.parse_args(argv)
@@ -138,7 +145,7 @@ def main(argv=None, *, unified=False):
         with factory_servers(root, store, worker, enable_build=args.enable_build,
                              review_limit=args.review_limit, allow_fix=args.allow_fix,
                              continuation=args.continue_approval, issue_limit=args.issue_limit,
-                             launch_limit=args.launch_limit,
+                             launch_limit=args.launch_limit, until_done=args.until_done,
                              base_branch=args.base_branch) as servers:
             logging.info("Factory runner ready on loopback ports 8787 and 8788")
             try:

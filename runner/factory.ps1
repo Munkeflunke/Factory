@@ -5,7 +5,6 @@ Starting the runner authorizes paid Codex launches within the limits below.
 param(
     [Parameter(Position = 0)][string]$Command = 'help',
     [string]$BaseBranch = 'factory-builds',
-    [ValidateRange(1, 5)][int]$LaunchLimit = 3,
     [ValidateRange(1, 5)][int]$IssueLimit = 5,
     [ValidateRange(1, 100)][int]$RequestLimit = 60
 )
@@ -111,7 +110,7 @@ Wait-N8n
 Write-Output '5. Starting the runner'
 $log = Join-Path $root ('data\runner-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $arguments = @('-B', '-m', 'runner', 'serve', "`"$root`"", '--model-settings', "`"$settings`"", '--enable-build',
-    '--allow-fix', '--review-limit', '2', '--issue-limit', $IssueLimit, '--launch-limit', $LaunchLimit,
+    '--allow-fix', '--until-done', '--issue-limit', $IssueLimit,
     '--request-limit', $RequestLimit, '--base-branch', $BaseBranch)
 $process = Start-Process -FilePath $python -ArgumentList $arguments -WorkingDirectory $repo -WindowStyle Hidden `
     -RedirectStandardError "$log.log" -RedirectStandardOutput "$log.out" -PassThru
@@ -142,7 +141,7 @@ function Show-Status {
         $branch = if ($current.CommandLine -match '--base-branch (\S+)') { $Matches[1] } else { 'main' }
         Write-Output "Runner   running (process $($current.ProcessId), since $($current.CreationDate.ToString('dd MMM HH:mm')))"
         Write-Output "Delivers $branch"
-        if ($current.CommandLine -notlike '*--launch-limit*') { Write-Output '         This is the OLD version. Run: factory restart' }
+        if ($current.CommandLine -notlike '*--until-done*') { Write-Output '         This is the OLD version. Run: factory restart' }
     } else { Write-Output 'Runner   stopped' }
     Write-Output ('n8n      ' + $(if (Test-N8n) { 'running at http://localhost:5680' } else { 'stopped' }))
     Write-Output 'Latest runs (task | status | updated UTC | reason)'

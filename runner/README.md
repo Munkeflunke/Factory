@@ -125,6 +125,10 @@ Set the title before approval. Avoid tags such as `[bug]`, which also name a fol
 
 ## Continuing a bounded task
 
+With `--until-done`, used by the `factory` command, there is no launch or review
+limit per issue. Every launch still needs a new human Approved label. The
+limits below apply without it.
+
 `--launch-limit N` sets how many coding launches one issue may use (default 1,
 maximum 5). The first build, corrections, retries and resumes all count. Within
 that allowance, a new human Approved label retries a stuck run or resumes an

@@ -142,8 +142,11 @@ def building_confirmed(payload, token):
     return True
 
 
-def reviewed_feedback(payload, head, *, human_request=False, base="main"):
-    """Include only feedback visible when the human approved this branch."""
+def reviewed_feedback(payload, head, *, human_request=False, base="main", after=None):
+    """Include only feedback visible when the human approved this branch.
+
+    Comments from before the approval named by after were handled by the version under review.
+    """
     repository = payload["repository"]
     author = payload["issue_author"]
     number = payload["issue_number"]
@@ -171,6 +174,8 @@ def reviewed_feedback(payload, head, *, human_request=False, base="main"):
             and not any(e["event"] == "labeled" and e["label"]["name"] == "Building" for e in later)):
         raise RuntimeError("Approval withdrawn before building")
     approved = datetime.fromisoformat(event["created_at"])
+    handled = next((datetime.fromisoformat(history[i]["created_at"]) for i in approvals
+                    if str(history[i]["id"]) == after), None)
     query = urlencode({"head": repository.split("/")[0] + ":" + branch,
                        "state": "open", "base": base})
     pulls = list(pages("pulls?" + query, repository, token))
@@ -211,6 +216,7 @@ def reviewed_feedback(payload, head, *, human_request=False, base="main"):
             if (not body or body.startswith(("**Flagged**", "<!-- factory-"))
                     or (item.get("user") or {}).get("login") != author
                     or not stamp or datetime.fromisoformat(stamp) > approved
+                    or (handled and datetime.fromisoformat(stamp) <= handled)
                     or item.get("state") in {"DISMISSED", "PENDING"}):
                 continue
             feedback.append({"comment": item["html_url"], "time": stamp,

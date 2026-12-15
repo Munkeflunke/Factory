@@ -42,7 +42,7 @@ class RunnerConfig:
     offer_fix: bool = False
     continuation: str | None = None
     issue_limit: int = 1
-    launch_limit: int = 1
+    launch_limit: int = 1  # 0 lets the human continue until they merge. Every launch needs a new approval.
     base_branch: str = "main"
 
 
@@ -64,23 +64,24 @@ def admit_task(store, config, payload, key):
         raise Conflict("Outside authorized issue scope")
     if config.continuation == payload["approval_event_id"]:
         return store.retry(payload)
-    if config.launch_limit > 1 and store.continues_stuck(payload, key):
-        return store.retry(payload, config.launch_limit)
+    if config.launch_limit != 1 and store.continues_stuck(payload, key):
+        return store.retry(payload, config.launch_limit or None)
     verified = None
     if config.offer_fix:
-        candidate = store.correction_context(payload, key)
+        candidate = store.correction_context(payload, key, repeat=config.launch_limit == 0)
         if candidate:
-            head, fix = candidate
+            head, fix, after = candidate
             try:
                 if fix:
-                    feedback = reviewed_feedback(dict(payload, review_fix=fix), head, base=config.base_branch)
-                    verified = dict(fix, feedback=feedback)
+                    feedback = reviewed_feedback(dict(payload, review_fix=fix), head, base=config.base_branch, after=after)
+                    verified = dict(fix, feedback=feedback, after=after)
                 else:
-                    verified = reviewed_feedback(payload, head, human_request=True, base=config.base_branch)
+                    verified = dict(reviewed_feedback(payload, head, human_request=True, base=config.base_branch,
+                                                      after=after), after=after)
             except (RuntimeError, OSError, KeyError, ValueError) as exc:
                 raise Conflict("Could not verify the current PR, feedback and approval") from exc
     return store.submit(payload, key, first_only=True, allow_fix=config.offer_fix, verified=verified,
-                        issue_limit=config.issue_limit)
+                        issue_limit=config.issue_limit, repeat_fix=config.launch_limit == 0)
 
 
 def validate_submission(payload: dict, repository: str, author: str) -> dict:
@@ -236,7 +237,7 @@ def create_server(
                     return
                 if config.build_digest and (not config.enable_first_build or
                         (parsed.path.endswith("/resume") and
-                         config.launch_limit < 2 and
+                         config.launch_limit == 1 and
                          (not config.continuation or config.continuation != body.get("approval_event_id")))):
                     raise ValidationError("No build or resume authorized")
                 if parsed.path == "/v1/results/ack":
@@ -280,7 +281,7 @@ def create_server(
                             raise ValidationError("Resume outside authorized issue")
                     result = store.resume(match.group(1), str(body["question_id"]), str(body["answer"]), str(body["comment_id"]), body["approval_event_id"],
                                           None if not config.build_digest or config.continuation == body["approval_event_id"]
-                                          else config.launch_limit)
+                                          else config.launch_limit or None)
                     if on_submit:
                         on_submit()
                     self._send(202, result)

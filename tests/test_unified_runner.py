@@ -75,10 +75,14 @@ class UnifiedRunnerTests(unittest.TestCase):
             occupied.listen()
             with self.assertRaises(OSError), self.servers(review_port=occupied.getsockname()[1]):
                 self.fail("Started without the review endpoint")
-        for options in (dict(review_limit=2), dict(allow_fix=True), dict(review_limit=3)):
+        for options in (dict(review_limit=2), dict(allow_fix=True), dict(review_limit=3),
+                        dict(until_done=True), dict(until_done=True, allow_fix=True, enable_build=False)):
             with self.assertRaises(ValueError), self.servers(**options):
                 self.fail("Accepted inconsistent budget")
         (self.root / "review06.sha256").write_text(sha256(self.build.encode()).hexdigest())
         with self.assertRaises(ValueError), self.servers():
             self.fail("Shared credentials accepted")
         self.worker.start.assert_not_called()
+        (self.root / "review06.sha256").write_text(sha256(self.review.encode()).hexdigest())
+        with self.servers(until_done=True, allow_fix=True):
+            self.worker.start.assert_called_once_with()

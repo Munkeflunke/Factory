@@ -54,6 +54,20 @@ finding or a high or medium finding means another run. A required criterion the
 review cannot confirm means check by hand. The verdict starts nothing. The human
 decides whether to merge or approve another run.
 
+## Continue until you are done
+
+`factory start` uses `--until-done`: an issue has no round limit. Each round
+needs your comment on the PR and then a new Approved label. You end it by
+merging the PR or closing the issue. Codex and the reviewer receive only
+comments added since the version under review was approved. If a correction
+gets stuck, add more explanation and apply Approved again. Codex continues from
+its unpublished work. Every round is a paid build and a paid review.
+
+Approve only after commenting, unless the review lists findings. An approval
+with nothing to fix is refused by the runner and the issue stays in Approved.
+
+Without `--until-done` the stricter rules below apply.
+
 ## One human-approved correction
 
 The default first-task budget allows one build. The optional correction

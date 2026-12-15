@@ -129,6 +129,18 @@ class LabelTests(Base):
         with self.assertRaises(RuntimeError):
             worker._check_application_scope(space, task(1, 4, title="Snake"))
 
+    def test_no_round_limit_accepts_every_new_approval(self):
+        self.serve(0)
+        self.approve(10)
+        for event in range(11, 18):
+            self.make_stuck()
+            self.assertEqual(self.approve(event)[1]["status"], "queued")
+        run = self.store.claim_next()["run_id"]
+        self.store.mark_question(run, "q1", "Colour?")
+        answer = dict(approval_event_id="30", question_id="q1", answer="Blue", comment_id="5",
+                      answer_author="Munkeflunke")
+        self.assertEqual(self.post(f"/v1/tasks/{run}/resume", answer)[1]["status"], "queued")
+
     def test_reasons_name_the_cause(self):
         config = WorkerConfig(Path("."), Path("."), request_limit=7, max_output_tokens=2048)
         for events, text in (

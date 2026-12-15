@@ -1,6 +1,10 @@
 import json
+import sqlite3
+import subprocess
 import tempfile
 import unittest
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -8,7 +12,7 @@ from runner.github import reviewed_feedback
 from runner.review import step
 from runner.service import RunnerConfig
 from runner.store import Conflict, TaskStore
-from runner.worker import TaskWorker, WorkerConfig
+from runner.worker import CommandResult, TaskWorker, WorkerConfig
 
 
 class FixPassTests(unittest.TestCase):
@@ -106,6 +110,82 @@ class FixPassTests(unittest.TestCase):
         with self.assertRaises(Conflict):
             self.store.submit(dict(self.second, run_id="third", approval_event_id="43"),
                               "third", first_only=True, allow_fix=True)
+
+    def test_rounds_continue_until_the_human_stops(self):
+        self.config = replace(self.config, review_limit=None, launch_limit=0)
+        self.post()
+        heads = [self.head]
+        for number, letter in enumerate("cdef", 2):
+            run = dict(self.task, run_id=f"run{number}", approval_event_id=str(50 + number))
+            key = f"approved:{50 + number}"
+            head, fix, after = self.store.correction_context(run, key, repeat=True)
+            self.assertEqual((head, fix["findings"][0]["id"]), (heads[-1], "F1"))
+            self.assertEqual(after, "41" if number == 2 else str(49 + number))
+            with self.assertRaises(Conflict):  # The same approval never starts a second build.
+                self.store.correction_context(dict(run, approval_event_id=after), "replay", repeat=True)
+            self.store.submit(run, key, first_only=True, allow_fix=True, verified=fix, repeat_fix=True)
+            self.store.claim_next()
+            heads.append(letter * 40)
+            self.store.finish(run["run_id"], "done", dict(self.result, commit=heads[-1], revision_pr=8))
+            self.pull["sha"] = heads[-1]
+            self.report["previous"] = [dict(id="F1", status="remaining", evidence="Still missing")]
+            self.post()
+            self.assertIn("Send these fixes", self.comment)
+
+    def test_only_feedback_since_the_last_round(self):
+        events = [dict(self.event, id=n, created_at=f"2026-12-14T20:{n}:00Z") for n in (10, 20)]
+        comments = [dict(body=text, html_url="u", user={"login": "human"}, created_at=f"2026-12-14T20:{minute}:00Z")
+                    for text, minute in (("handled", "05"), ("new", "15"), ("too late", "25"))]
+        with patch("runner.github.pages", side_effect=[events, [self.pr], comments, [], []]):
+            feedback = reviewed_feedback(dict(self.task, approval_event_id="20"), self.head, after="10")
+        self.assertEqual([f["body"] for f in feedback], ["new"])
+
+    def test_failed_correction_can_be_retried_with_more_explanation(self):
+        root = self.config.repository_path
+        space = root / "space"
+        space.mkdir()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                                           cwd=space, text=True, stderr=subprocess.DEVNULL).strip()
+        git("init", "-q", "-b", "main")
+        git("commit", "-q", "--allow-empty", "-m", "base")
+        git("checkout", "-q", "-b", "issue-7")
+        app = space / "application/issue-7-example"
+        app.mkdir(parents=True)
+        (app / "app.py").write_text("1")
+        git("add", ".")
+        git("commit", "-qm", "reviewed")
+        reviewed = git("rev-parse", "HEAD")
+        with closing(sqlite3.connect(self.store.path)) as db:
+            db.execute("UPDATE runs SET result=?", (json.dumps(dict(self.result, commit=reviewed)),))
+            db.commit()
+        worker = TaskWorker(self.store, WorkerConfig(space, root / "work"))
+        edits, exits, pushed, feedback = iter("23"), iter((1, 0)), [], [["first"]]
+        worker._prepare_workspace = lambda payload: space
+        worker._application_folder = lambda payload: "application/issue-7-example"
+
+        def codex(workspace, run_id, payload):
+            self.seen = payload["feedback"]
+            (app / "app.py").write_text(next(edits))
+            return dict(status="done", summary="Fixed"), "", CommandResult(0, "", False, False)
+        worker._codex = codex
+        worker._acceptance = lambda *_: CommandResult(next(exits, 0), "Ran 1 test in 1s\n\nOK", False, False)
+        worker._push = lambda workspace, branch: pushed.append(git("rev-parse", "HEAD"))
+        worker._regression_proven = lambda workspace, previous, payload: self.assertEqual(previous, reviewed)
+        verified = dict(pr=8, sha=reviewed, base="b" * 40, findings=[], human=True, feedback=["first"], after="41")
+        self.store.submit(self.second, "fix", first_only=True, allow_fix=True, verified=verified, repeat_fix=True)
+        with patch("runner.worker.reviewed_feedback", side_effect=lambda payload, head, **_: (
+                self.assertEqual(head, reviewed), feedback[-1])[1]):
+            worker._execute("second", self.store.claim_next()["payload"])
+            self.assertEqual((self.store.get("second")["status"], pushed), ("stuck", []))
+            feedback.append(["first", "more detail"])
+            self.assertTrue(self.store.continues_stuck(dict(self.second, approval_event_id="43"), "approved:43"))
+            self.store.retry(dict(self.second, approval_event_id="43"))
+            worker._execute("second", self.store.claim_next()["payload"])
+        self.assertEqual(self.store.get("second")["status"], "done", self.store.get("second"))
+        self.assertEqual((self.seen, len(pushed)), (["first", "more detail"], 1))
+        self.assertEqual(self.store.fix_for_run("second")["feedback"], ["first", "more detail"])
 
     def test_no_fix_for_empty_findings(self):
         self.report["criteria"][0].update(status="unknown", citation=None)

@@ -462,15 +462,23 @@ class TaskWorker:
             raise RuntimeError("Task branch does not match issue-N")
         head = self._git("rev-parse", "HEAD", cwd=workspace).output.strip()
         fix = self.store.fix_for_run(run_id)
+        continued = bool(fix) and self.store.continued(run_id)
+        published = fix["sha"] if fix else head
         if fix:
             payload["review_fix"] = fix
-            if head != fix["sha"] or self._git("status", "--porcelain", cwd=workspace).output.strip():
+            if continued:
+                # Keep unpublished work from the failed attempt and build on it.
+                self._git("merge-base", "--is-ancestor", published, "HEAD", cwd=workspace)
+            elif head != published or self._git("status", "--porcelain", cwd=workspace).output.strip():
                 raise RuntimeError("Fix requires the clean reviewed commit")
         if self._application_only(payload):
             self._check_application_scope(workspace, payload)
-        payload["feedback"] = reviewed_feedback(payload, head, base=self._base_branch)
+        after = fix.get("after") if fix else None
+        payload["feedback"] = reviewed_feedback(payload, published, base=self._base_branch, after=after)
         if fix and "feedback" in fix and payload["feedback"] != fix["feedback"]:
-            raise RuntimeError("Human feedback changed after admission")
+            if not continued:
+                raise RuntimeError("Human feedback changed after admission")
+            self.store.refresh_feedback(run_id, fix, payload["feedback"])
         parsed, agent_output, agent = self._codex(workspace, run_id, payload)
         if agent.timed_out:
             self.store.finish(run_id, "stuck", {"status":"stuck", "reason":"Codex exceeded the 30-minute task limit.", "agent_exit_code":agent.exit_code, "agent_output":agent.output})
@@ -498,7 +506,7 @@ class TaskWorker:
         if not self._has_changes(workspace):
             self.store.finish(run_id, "stuck", {"status": "stuck", "reason": "No changes in the issue branch."})
             return
-        if (fix or payload["feedback"]) and head == self._git("rev-parse", "HEAD", cwd=workspace).output.strip():
+        if (fix or payload["feedback"]) and published == self._git("rev-parse", "HEAD", cwd=workspace).output.strip():
             self.store.finish(run_id, "stuck", {"status": "stuck", "reason": "No new revision to review."})
             return
         flags = self._review_flags(workspace)
@@ -526,11 +534,11 @@ class TaskWorker:
                 raise RuntimeError("Branch changed during acceptance")
             if self.config.require_building and not building_confirmed(payload, review_access(payload["repository"])):
                 raise RuntimeError("Building state is no longer confirmed")
-            if reviewed_feedback(payload, head, base=self._base_branch) != payload["feedback"]:
+            if reviewed_feedback(payload, published, base=self._base_branch, after=after) != payload["feedback"]:
                 raise RuntimeError("Human feedback changed during the build")
             if fix:
                 test_data["revision_pr"] = fix["pr"]
-                test_data["regression_proven"] = self._regression_proven(workspace, head, payload)
+                test_data["regression_proven"] = self._regression_proven(workspace, published, payload)
             self._push(workspace, branch)
         except Exception as exc:
             self.store.finish(run_id, "stuck", {
