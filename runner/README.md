@@ -38,8 +38,8 @@ The combined runner accepts one issue by default. With explicit authorization
 for multiple issues, set `--issue-limit N` (1 through 5) and keep the bounded
 workflow setting enabled. This is a cumulative allowance in the existing
 database. Each distinct reserved issue has its own build and review limits.
-An optional correction applies once per issue. A waiting question occupies
-the single coding slot. The runner refreshes the tracking ref for main
+Without `--until-done`, an optional correction applies once per issue. A waiting
+question occupies the single coding slot. The runner refreshes the tracking ref for its base branch
 before work so new branches include previously merged changes. It never
 resets a local branch. Do not remove the database to renew an allowance.
 
@@ -104,7 +104,7 @@ at that point in time. Later human label changes are preserved.
 ## Where deliveries collect
 
 Issue branches start from `--base-branch` and their PRs target it (default
-main). To keep main untouched, create a branch such as `factory-builds` from
+main). To review deliveries before they reach main, create a branch such as `factory-builds` from
 main on GitHub, start the runner with `--base-branch factory-builds` and set
 `FACTORY_BASE_BRANCH=factory-builds` for n8n. The branch holds the project files
 with each delivery in its own `application/` folder beside them. Workflow 05 refuses to open a PR

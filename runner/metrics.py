@@ -10,7 +10,7 @@ from .github import pages as github_pages
 OWNER = os.getenv("FACTORY_GITHUB_OWNER") or "Munkeflunke"
 AUTHOR = os.getenv("FACTORY_GITHUB_AUTHOR") or OWNER
 REPO = OWNER + "/" + (os.getenv("FACTORY_GITHUB_REPO") or "Factory")
-BASE = os.getenv("FACTORY_BASE_REF", "main")
+BASES = {"main", "factory-builds", os.getenv("FACTORY_BASE_BRANCH") or "main"}
 BOARD = "https://github.com/" + REPO
 
 
@@ -62,7 +62,7 @@ def measure(issue, pulls):
                      and (c.get("body") or "").strip().lower().startswith("/intervention ")]
     matching = [pr for pr in pulls if pr["head"]["ref"] == f"issue-{number}"
                 and (pr["head"]["repo"] or {}).get("full_name") == REPO
-                and pr["base"]["ref"] == BASE]
+                and pr["base"]["ref"] in BASES]
     merged = next((pr for pr in matching if pr["merged_at"] and human(
         next((e.get("actor") for e in pages(f"issues/{pr['number']}/events")
               if e["event"] == "merged"), None))), None)

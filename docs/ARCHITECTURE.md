@@ -32,14 +32,15 @@ Basic A uses scheduled refinement, a human-operated manual dispatch, and PR/issu
 
 Basic B retains refinement and PR tracking, replaces manual dispatch with an authenticated HTTP runner submission, and adds result collection. Runner results are `done`, `question`, or `stuck`; a human issue comment supplies the answer. A fresh human approval requeues the same run. A failure or 30-minute timeout goes to `Stuck`. The runner creates the branch and pushes it; n8n opens the PR and sets `Your QA`.
 
-## First-task deployment
+## Bounded deployment
 
-The [one-task runner](../runner/README.md#dedicated-first-task-runner) uses
+The [combined runner](../runner/README.md#one-factory-runner) uses
 a persistent reservation before refinement. It restricts dispatch and issue
-tracking to that issue. The same process checks the exact tested commit through a
+tracking to the reserved issues. The same process checks the exact tested commit through a
 review-only endpoint. Both endpoints share the database and one coding
-worker. See [the combined startup command](../runner/README.md#one-factory-runner). This mode limits the first live run to one build and one advisory
-review. Questions, retries and later issues require a new authorization.
+worker. The `factory` command allows five issues. Corrections, retries and
+answers continue until the human merges or closes the issue. Each launch needs
+a new human approval. See [continuing until done](REVIEW.md#continue-until-you-are-done).
 The regular Basic B flow below describes the general protocol.
 
 ## Approval and answer rules

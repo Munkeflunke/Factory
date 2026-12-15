@@ -27,3 +27,6 @@ application/.pytest_cache/
 /private-notes/
 *.dpapi
 *.pem
+
+# Local code index
+/.codegraph/

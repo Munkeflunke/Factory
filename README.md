@@ -1,8 +1,17 @@
 # Factory
 
-Factory turns a GitHub issue into a pull request for human review.
-n8n refines the idea and checks approval. A Python runner starts Codex in
-an isolated workspace and runs tests independently before publishing a branch.
+Factory turns a GitHub issue into a working application and a pull request for
+human review. n8n refines the idea and checks approval. A Python runner starts
+Codex in an isolated container and runs tests independently before publishing.
+A human approves every build and merges every result.
+
+## Built by Factory
+
+| Application | Made from | Run it |
+| --- | --- | --- |
+| [Two-player chess](application/chess/) | [Issue #2](https://github.com/Munkeflunke/Factory/issues/2), [PR #3](https://github.com/Munkeflunke/Factory/pull/3) | `python application/chess/app.py`, then open <http://127.0.0.1:8000> |
+
+## How it works
 
 [Architecture](docs/ARCHITECTURE.md) · [Walkthrough](docs/DEMO.md) · [Task register](docs/EVIDENCE.md) · [Project requirements](GOAL.md)
 
@@ -30,6 +39,7 @@ model. They cover workflow exports, runner safeguards and persistence.
    [n8n instance](n8n/README.md) for one repository and human author.
 2. Start with Basic A using workflows 01, 02 and 03. For Basic B, configure
    the [runner](runner/README.md) and use 01, 03, 04 and 05 instead.
+   Workflow 06 adds the optional [AI review](docs/REVIEW.md).
 3. Review the issue specification before applying `Approved`. Check the
    resulting PR and record the outcome in the [task register](docs/EVIDENCE.md).
 
@@ -37,9 +47,35 @@ The n8n editor uses <http://localhost:5680>. Check the
 [external volume](n8n/README.md#start-locally) and any existing schedules
 before starting the service.
 
+With this installation configured, the `factory` command runs it on Windows:
+
+```powershell
+.\factory start     # start n8n and the runner
+.\factory status    # what is running and the latest builds
+.\factory stop
+```
+
+See [all commands](runner/README.md#commands). Starting allows paid model calls.
+
+## Branches
+
+| Branch | Purpose |
+| --- | --- |
+| `main` | Factory itself and the finished applications |
+| `factory-builds` | Pull requests from Factory are merged here first |
+| `issue-N` | Temporary work for one issue |
+
 ## Labels
 
 `Ideas`, `Refining`, `Ready for approval`, `Approved`, `Building`, `Waiting for you`, `Stuck`, `Your QA`, `Done`.
+
+| Label | Whose turn | Meaning |
+| --- | --- | --- |
+| `Ready for approval` | Human | Read the specification |
+| `Approved` | Factory | Permission for one build. It does not mean the result is finished |
+| `Waiting for you` | Human | Answer the question, then apply `Approved` |
+| `Stuck` | Human | Read the reason, then apply `Approved` to retry |
+| `Your QA` | Human | Try the result. Comment on the PR and apply `Approved` for changes, or merge it |
 
 Only the configured human author may apply `Approved`, and the workflow must verify the actor on the GitHub label event. Comments do not approve work. Work runs one at a time on `issue-N`; no PR is merged automatically.
 
@@ -48,6 +84,7 @@ The additional `Flagged` label warns reviewers about changes to existing tests o
 ## Layout
 
 ```text
+application/         One folder per application built by Factory
 n8n/workflows/       Inactive, versioned n8n workflow exports
 runner/              Authenticated async runner and Codex CLI adapter
 examples/factory/    Fixed specification template and refinement prompt
