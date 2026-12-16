@@ -1,6 +1,6 @@
 # Live task register
 
-**3 of 5 required live tasks recorded.** Two were delivered and one was rejected in human QA.
+**4 of 5 required live tasks recorded.** Three were delivered and one was rejected in human QA.
 
 Add one entry per real issue. Keep retries and revisions with the original
 task. Record unsuccessful attempts as well as successful ones.
@@ -10,6 +10,7 @@ task. Record unsuccessful attempts as well as successful ones.
 | [#2 Two-player chess](https://github.com/Munkeflunke/Factory/issues/2) | [#3](https://github.com/Munkeflunke/Factory/pull/3), `5d852ea` | Merged into `factory-builds`, Done | 39 min | 0 | 0 failures, 1 revision | Specification answers, one correction request |
 | [#4 Skomar](https://github.com/Munkeflunke/Factory/issues/4) | [#5](https://github.com/Munkeflunke/Factory/pull/5), `9fc710c` | Rejected, PR closed without merging | 14 h 9 min, including the night | 0 | 0 reported failures, 5 revisions | Specification answers, five correction requests |
 | [#6 Hourglass timer](https://github.com/Munkeflunke/Factory/issues/6) | [#7](https://github.com/Munkeflunke/Factory/pull/7), `c032555` | Merged into `factory-builds`, Done | 41 min | 0 | 0 failures, 2 revisions | Two correction requests |
+| [#8 Pokédex](https://github.com/Munkeflunke/Factory/issues/8) | [#9](https://github.com/Munkeflunke/Factory/pull/9), `88fe9dc` | Merged into `factory-builds`, Done | 42 min | 0 | 1 failure, 1 retry | Specification edits and answers, one comment after Stuck |
 
 Notes on #2, 15 December 2026:
 
@@ -75,6 +76,28 @@ Notes on #6, 16 December 2026:
 - Coding used 3,315,048 input tokens, 3,064,192 of them cached, and 73,992 output
   tokens, about $0.75. The two reviews used 33,774 input and 10,804 output tokens,
   about $0.07. Refinement usage is unknown.
+
+Notes on #8, 16 December 2026:
+
+- Run `ead2acef`. The first live task with refinement that calls public APIs and
+  the first full build with `gpt-6.2-sol`. The human named the API and its addresses
+  in the issue, so it does not show that refinement finds a source by itself.
+- The first build took 4 min 21 s and ended as Stuck. Codex had no internet and its
+  instructions told it to report stuck when a requirement could not be verified. A
+  human comment said that live data would be checked in QA. The retry continued from
+  the saved work and took about 3 minutes.
+- The first AI review was lost. The runner rejected the answer without saving it or
+  the reason. After a fix to Factory the review ran again and said Check by hand,
+  with no findings.
+- A check of all 151 entries against the live API after the review found every
+  Emerald sprite and description, but 13 entries with one stat and 5 entries with a
+  type from newer games. Pikachu shows Defense 40 instead of 30, and Clefairy shows
+  Fairy instead of Normal. The specification contained the same mistake, so neither
+  the tests nor the AI review caught it. The human accepted this and merged.
+- Coding used 1,048,893 input tokens, 963,801 of them cached, and 21,901 output
+  tokens, about $0.53. The posted review used 34,217 input and 5,009 output tokens,
+  about $0.05. Usage of the lost review and of refinement is unknown.
+- The application moved to `application/pokedex` after the merge.
 
 Refinement can read public sources since 16 December 2026. Local paid tests before
 the rollout showed that `gpt-4.1-mini` refuses a site filter, puts links in the
