@@ -5,9 +5,9 @@ import sqlite3
 import sys
 
 REFINE = "gpt-4.1-mini"
-CODING = "gpt-5.4-mini"
+CODING = "gpt-6.2-sol"
 REVIEW = "gpt-5.4-mini"
-EFFORT = "high"
+EFFORT = "medium"
 REVIEW_EFFORT = "medium"
 
 # US dollars per million tokens: input, cached input, cache write, output.

@@ -162,8 +162,8 @@ class LabelTests(Base):
             self.assertIsNotNone(cost(model, 1, 0, 0, 1))
 
     def test_coding_and_review_reasoning(self):
-        self.assertEqual((CODING, REVIEW, REFINE), ("gpt-5.4-mini", "gpt-5.4-mini", "gpt-4.1-mini"))
-        self.assertEqual(EFFORT, "high")
+        self.assertEqual((CODING, REVIEW, REFINE), ("gpt-6.2-sol", "gpt-5.4-mini", "gpt-4.1-mini"))
+        self.assertEqual(EFFORT, "medium")
         sent = request(dict(criteria=["One"], diff=""), REVIEW)
         self.assertEqual(sent["model"], REVIEW)
         self.assertEqual(sent["reasoning"], {"effort": "medium"})
@@ -244,7 +244,7 @@ class DockerTests(Base):
         self.assertEqual((result["test_exit_code"], self.pushed), (0, ["issue-2"]))
         self.assertIn("Ran 1 test", result["test_output"])
         use = list(usage(self.store.path))
-        self.assertIn("3,000 in (1,200 cached) | 210 out | about $0.0024", use[0])
+        self.assertIn("3,000 in (1,200 cached) | 210 out | about $0.0058", use[0])
         folder = "application/issue-2-calculator"
         self.assertEqual(result["test_command"][5], folder + "/tests")
         seen = (self.root / "work" / "issue-2" / folder / "visible.txt").read_text().split()

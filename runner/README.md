@@ -192,7 +192,7 @@ snapshot of the tracked files. The image contains Chromium and Python Playwright
 The optional acceptance override is a JSON string array.
 
 ```powershell
-$env:FACTORY_AGENT_MODEL = 'gpt-5.4-mini'
+$env:FACTORY_AGENT_MODEL = 'gpt-6.2-sol'
 $env:FACTORY_MODEL_REQUEST_LIMIT = '60'
 $env:FACTORY_ACCEPTANCE_COMMAND = '["python","-m","unittest","discover","-s","application/tests","-v"]'
 ```
@@ -213,10 +213,9 @@ applies it to the runner and n8n.
 | Step | Model | Thinking |
 | --- | --- | --- |
 | Refine | `gpt-4.1-mini` | None |
-| Codex | `gpt-5.4-mini` | High |
+| Codex | `gpt-6.2-sol` | Medium |
 | Review | `gpt-5.4-mini` | Medium |
 
-Reserve `gpt-6.2-sol` for manual escalation by changing CODING and restarting.
 Retries use the configured model until the operator changes it.
 
 The gateway records the token counts of every model reply, including failed
