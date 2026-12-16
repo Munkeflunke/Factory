@@ -21,7 +21,7 @@ Run one application at a time, because they share port 8000.
 
 | Stage | What happens | Who decides |
 | --- | --- | --- |
-| Refine | n8n turns an idea into a [specification](examples/factory/specification-template.md) with the [refinement prompt](examples/factory/refinement-prompt.md). | The issue author discusses or approves it. |
+| Refine | n8n turns an idea into a [specification](examples/factory/specification-template.md) with the [refinement prompt](examples/factory/refinement-prompt.md). If the idea needs outside data, it [finds and calls public APIs](n8n/README.md#public-sources-in-workflow-01) and adds their response format. | The issue author discusses or approves it. |
 | Build | Basic A uses a manual Codex session. Basic B dispatches to the [runner](runner/README.md) over HTTP. | Only a verified human label event releases work. |
 | Review | The runner runs acceptance tests and opens browser applications in Chromium. n8n posts the evidence on a PR. | A human reviews and merges or closes the issue. |
 
@@ -91,7 +91,7 @@ The additional `Flagged` label warns reviewers about changes to existing tests o
 application/         One folder per application built by Factory
 n8n/workflows/       Inactive, versioned n8n workflow exports
 runner/              Authenticated async runner and Codex CLI adapter
-examples/factory/    Fixed specification template and refinement prompt
+examples/factory/    Fixed specification template and the refinement and research prompts
 docs/                Architecture, walkthrough and task register
 tests/               Local contract and regression tests
 ```

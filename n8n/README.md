@@ -116,30 +116,34 @@ is required for any further paid launch, including question resumes.
 
 ## Public sources in workflow 01
 
-The initial and discussion paths select at most four distinct public HTTPS
-links from the issue or discussion. The HTTP Request nodes named Fetch public
-issue sources and Fetch public discussion sources must have **no credential**.
-They accept specific PokéAPI routes and PNG files in the PokeAPI sprites
-repository. Redirects are off. Requests time out after six seconds. The
-following Code node discards responses above 524288 characters and extracts
-short field samples or checks the PNG signature. Empty URL lists skip HTTP.
-An unavailable source is marked unverified. The agent never downloads a
-dataset into the coding container.
+A small prompt is enough. Nothing in the workflow names an API. Before writing
+the specification, both the issue and the discussion path run up to four rounds:
 
-The two Responses requests allow one hosted web search per refinement. The
-search is required when the issue mentions an API, endpoint, library, dataset
-or documentation and no link could be checked. It costs a small fee and about
-8,000 input tokens. `gpt-4.1-mini` cannot limit a search to chosen sites, so it
-covers the whole web, and the issue text itself can become the search query.
-Keep private details out of issues. The comment separates links that answered
-(GET 200) from web pages that were only read. Check them before approval.
+1. **Find public sources** asks the refinement model which addresses fit, using
+   the [research prompt](../examples/factory/research-prompt.md). The first round
+   uses addresses the model knows. Later rounds can search the web, and must do
+   so while no address has returned data. A self-contained idea ends here.
+2. **Select public URLs** adds links from the issue and checks every address.
+3. **Fetch public sources** calls at most five per round, without a credential.
+4. **Check public links** shortens each response to its format: field names,
+   short real values and one item per list. Errors and moved addresses go back
+   to step 1 for correction.
 
-To fetch from another API, add its exact path pattern to both URL selectors.
-Keep them strict: n8n can reach the host runner, so never allow any address.
-Links inside acceptance criteria lose their `https://`, because the review
-refuses criteria with links. `factory restart` updates this workflow.
-The existing first-task switch still controls discussion refinements.
-No new runner endpoint, credentials or schedules are needed.
+The specification ends with **Tested sources**, which Codex and the reviewer
+also receive. If nothing worked, it says **No working source found**. Name a
+source in the issue text of a new issue, or check the address yourself, before approval.
+
+n8n can reach the host runner, so step 2 only accepts `https://` with a public
+host name. It refuses IP addresses, ports, logins, local and internal names,
+keys in the query and unfinished placeholders. Redirects are off: a new address
+is checked like any other. Certificates are verified. Requests stop after eight
+seconds, and responses above 3,000,000 characters are not read.
+
+Sources that need a key are not supported. A web search costs a small fee, and
+words from the issue can end up in the query, so keep private details out of
+issues. `factory restart` updates this workflow. A new node that calls OpenAI
+reuses the credential saved for the same address. The existing first-task switch
+still controls discussion refinements.
 
 ## Basic B runner network
 

@@ -1,4 +1,4 @@
-// Runs inside the n8n container. Updates parameters, adds credential-free nodes and keeps saved credentials.
+// Runs inside the n8n container. Updates parameters, adds nodes and keeps saved credentials.
 const fs = require('node:fs'), crypto = require('node:crypto'), assert = require('node:assert/strict');
 const {DatabaseSync} = require('node:sqlite');
 const [action, folder] = process.argv.slice(2);
@@ -14,9 +14,15 @@ if (action === 'prepare') {
     const saved = JSON.parse(rows[0].nodes);
     const added = local.nodes.filter(n => !saved.some(s => s.name === n.name));
     assert.equal(saved.length + added.length, local.nodes.length, 'A saved node is missing from the file: ' + local.name);
-    // A new node may never bring or ask for a credential. Bind those by hand in n8n.
-    for (const node of added)
-      assert.ok(!node.credentials && (node.parameters.authentication || 'none') === 'none', 'New node needs a credential: ' + node.name);
+    // A new node may never bring a credential. It can only reuse the one a saved node sends to the same fixed address.
+    for (const node of added) {
+      assert.ok(!node.credentials, 'New node brings a credential: ' + node.name);
+      if ((node.parameters.authentication || 'none') === 'none') continue;
+      const twin = saved.find(s => s.credentials && s.type === node.type && s.parameters.url === node.parameters.url &&
+        ['method', 'authentication', 'genericAuthType', 'nodeCredentialType'].every(k => s.parameters[k] === node.parameters[k]));
+      assert.ok(twin && /^https:\/\/[^{}]+$/.test(node.parameters.url), 'New node needs a credential: ' + node.name);
+      node.credentials = twin.credentials;
+    }
     const changed = added.map(n => n.name + ' (new)');
     try { assert.deepEqual(JSON.parse(rows[0].connections), local.connections); } catch { changed.push('connections'); }
     const nodes = saved.map(node => {

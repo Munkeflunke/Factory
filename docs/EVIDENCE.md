@@ -75,8 +75,11 @@ Notes on #6, 16 December 2026:
 
 Refinement can read public sources since 16 December 2026. Local paid tests before
 the rollout showed that `gpt-4.1-mini` refuses a site filter, puts links in the
-criteria and skips the search unless it is required. All three were corrected. No
-live issue has used it yet.
+criteria and skips the search unless it is required. All three were corrected. The
+first version only accepted addresses from one example API. It was replaced the same
+day by a general one, tried with short prompts about weather, currency, earthquakes,
+books, countries, recipes and games. Electricity prices ended without a working source
+because the API refused further calls (429). No live issue has used it yet.
 
 The last Skomar build `9fc710c` was copied unchanged to `application/skomar` on
 16 December 2026 to keep all three results together. It is still a rejected build

@@ -170,7 +170,7 @@ class LabelTests(Base):
         flow = json.loads((Path(__file__).parents[1] / "n8n/workflows/01-refine-issues.json").read_text(encoding="utf-8"))
         bodies = [n["parameters"].get("jsonBody", "") for n in flow["nodes"]
                   if "api.openai.com" in n["parameters"].get("url", "")]
-        self.assertEqual(len(bodies), 2)
+        self.assertEqual(len(bodies), 4)  # Research and refinement on both paths.
         self.assertFalse(any("reasoning:" in b for b in bodies))
 
     def test_reasons_name_the_cause(self):

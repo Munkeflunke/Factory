@@ -111,7 +111,7 @@ class WorkflowContractTests(unittest.TestCase):
         auth_node = next(n for n in workflow["nodes"] if n["name"] == "Refine with one bounded AI step")
         self.assertEqual(auth_node["parameters"].get("authentication"), "genericCredentialType")
         self.assertEqual(auth_node["parameters"].get("genericAuthType"), "httpHeaderAuth")
-        self.assertIn("max_output_tokens:2000", auth_node["parameters"].get("jsonBody", ""))
+        self.assertIn("max_output_tokens:4000", auth_node["parameters"].get("jsonBody", ""))
 
     def test_dispatch_verifies_label_actor_and_uses_issue_branch(self):
         workflow = json.loads((WORKFLOWS / "02-manual-dispatch.json").read_text(encoding="utf-8"))
