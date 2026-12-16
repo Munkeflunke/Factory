@@ -1,0 +1,12 @@
+{
+  "query": {
+    "pages": [
+      {"title": "File:Woman with a Pearl Necklace.jpg", "imageinfo": [{"descriptionurl": "https://commons.wikimedia.org/wiki/File:Woman_with_a_Pearl_Necklace.jpg", "extmetadata": {"LicenseShortName": {"value": "Public domain"}}}]},
+      {"title": "File:Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg", "imageinfo": [{"descriptionurl": "https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg", "extmetadata": {"LicenseShortName": {"value": "Public domain"}}}]},
+      {"title": "File:Banquet of Cleopatra.jpg", "imageinfo": [{"descriptionurl": "https://commons.wikimedia.org/wiki/File:Banquet_of_Cleopatra.jpg", "extmetadata": {"LicenseShortName": {"value": "Public domain"}}}]},
+      {"title": "File:Purple noons transparent might.jpg", "imageinfo": [{"descriptionurl": "https://commons.wikimedia.org/wiki/File:Purple_noons_transparent_might.jpg", "extmetadata": {"LicenseShortName": {"value": "Public domain"}}}]},
+      {"title": "File:Sandro Botticelli - La nascita di Venere.jpg", "imageinfo": [{"descriptionurl": "https://commons.wikimedia.org/wiki/File:Sandro_Botticelli_-_La_nascita_di_Venere.jpg", "extmetadata": {"LicenseShortName": {"value": "PD-Art"}}}]},
+      {"title": "File:The Night Watch - HD.jpg", "imageinfo": [{"descriptionurl": "https://commons.wikimedia.org/wiki/File:The_Night_Watch_-_HD.jpg", "extmetadata": {"LicenseShortName": {"value": "CC0"}}}]}
+    ]
+  }
+}

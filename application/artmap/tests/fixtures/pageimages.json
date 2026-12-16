@@ -1,0 +1,14 @@
+{
+  "query": {
+    "normalized": [{"from": "The Night Watch", "to": "Night Watch (catalogue title)"}],
+    "redirects": [{"from": "Night Watch (catalogue title)", "to": "The Night Watch (painting)"}],
+    "pages": [
+      {"title": "The Banquet of Cleopatra (Tiepolo)", "pageimage": "Banquet_of_Cleopatra.jpg", "thumbnail": {"source": "https://upload.wikimedia.org/test/banquet-of-cleopatra.png", "width": 1000, "height": 630}},
+      {"title": "The Birth of Venus (Botticelli)", "pageimage": "Sandro_Botticelli_-_La_nascita_di_Venere.jpg", "thumbnail": {"source": "https://upload.wikimedia.org/test/venus.png", "width": 1000, "height": 620}},
+      {"title": "The purple noon's transparent might", "pageimage": "Purple_noons_transparent_might.jpg", "thumbnail": {"source": "https://upload.wikimedia.org/test/purple-noon.png", "width": 1000, "height": 640}},
+      {"title": "The Night Watch (painting)", "pageimage": "The_Night_Watch_-_HD.jpg", "thumbnail": {"source": "https://upload.wikimedia.org/test/night-watch.png", "width": 1000, "height": 840}},
+      {"title": "Woman with a Pearl Necklace", "pageimage": "Woman_with_a_Pearl_Necklace.jpg", "thumbnail": {"source": "https://upload.wikimedia.org/test/pearl-necklace.png", "width": 1000, "height": 1130}},
+      {"title": "Mona Lisa", "pageimage": "Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg", "thumbnail": {"source": "https://upload.wikimedia.org/test/mona-lisa.png", "width": 1000, "height": 1490}}
+    ]
+  }
+}
