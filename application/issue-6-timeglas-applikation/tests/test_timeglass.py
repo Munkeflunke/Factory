@@ -4,6 +4,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -28,6 +29,23 @@ def readout_to_ms(text: str) -> int:
     minutes_seconds, tenths = text.strip().split(".")
     minutes, seconds = minutes_seconds.split(":")
     return (int(minutes) * 60 + int(seconds)) * 1000 + int(tenths) * 100
+
+
+def hit_test(page, x: float, y: float):
+    return page.evaluate(
+        """([x, y]) => {
+            const element = document.elementFromPoint(x, y);
+            if (!element) {
+                return null;
+            }
+            return { tag: element.tagName.toLowerCase(), id: element.id };
+        }""",
+        [x, y],
+    )
+
+
+def path_numbers(path_data: str) -> list[float]:
+    return [float(number) for number in re.findall(r"-?\d+(?:\.\d+)?", path_data)]
 
 
 class TimeglassBrowserTests(unittest.TestCase):
@@ -101,6 +119,17 @@ class TimeglassBrowserTests(unittest.TestCase):
             self.assertNotEqual(top_initial, top_running)
             self.assertNotEqual(bottom_initial, bottom_running)
 
+            page.wait_for_timeout(900)
+            glass_box = glass.bounding_box()
+            self.assertIsNotNone(glass_box)
+            shaft_x = glass_box["x"] + glass_box["width"] / 2
+            shaft_y_values = [
+                glass_box["y"] + glass_box["height"] * fraction
+                for fraction in (0.52, 0.60, 0.68, 0.76)
+            ]
+            shaft_hits = [hit_test(page, shaft_x, y) for y in shaft_y_values]
+            self.assertTrue(all(hit is None or hit["tag"] != "circle" for hit in shaft_hits))
+
             start_pause.click()
             expect(status).to_have_text("Paused")
             paused_readout = readout.text_content()
@@ -122,7 +151,17 @@ class TimeglassBrowserTests(unittest.TestCase):
             finished_bottom = bottom_sand.get_attribute("d")
             page.wait_for_timeout(300)
             self.assertEqual(finished_bottom, bottom_sand.get_attribute("d"))
-            self.assertEqual("0.00", top_sand.get_attribute("opacity"))
+            self.assertEqual("hidden", top_sand.evaluate("element => getComputedStyle(element).visibility"))
+            self.assertEqual("hidden", page.locator("#topShimmer").evaluate("element => getComputedStyle(element).visibility"))
+            top_hits = [
+                hit_test(page, shaft_x, glass_box["y"] + glass_box["height"] * fraction)
+                for fraction in (0.22, 0.28, 0.34)
+            ]
+            self.assertTrue(all(hit is None or hit["id"] not in {"topSand", "topShimmer"} for hit in top_hits))
+            bottom_numbers = path_numbers(finished_bottom)
+            self.assertLess(bottom_numbers[5], bottom_numbers[3])
+            bottom_glow_numbers = path_numbers(page.locator("#bottomGlow").get_attribute("d"))
+            self.assertLess(bottom_glow_numbers[5], bottom_glow_numbers[3])
             self.assertGreaterEqual(pile_specks.count(), 8)
 
             flip.click()

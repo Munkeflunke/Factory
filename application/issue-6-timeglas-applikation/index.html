@@ -450,19 +450,24 @@
         function render() {
           const progress = state.durationMs ? 1 - state.remainingMs / state.durationMs : 0;
           const eased = progress * progress * (3 - 2 * progress);
-          const topBase = 171 - eased * 129;
-          const topCurve = Math.max(42, topBase - (13 + eased * 7));
-          const topHighlight = Math.max(42, topBase - (20 + eased * 5));
-          const pileTop = 318 - (14 + eased * 76);
-          const pileCurve = pileTop + 12 + eased * 11;
+          const topSurface = 42 + eased * 126;
+          const topCurve = Math.max(42, topSurface - (12 + eased * 6));
+          const topShimmerSurface = 54 + eased * 114;
+          const topShimmerCurve = Math.max(54, topShimmerSurface - (10 + eased * 4));
+          const pileTop = 318 - (12 + eased * 82);
+          const pileCurve = Math.max(208, pileTop - (8 + eased * 10));
 
-          topSand.setAttribute('d', `M60 42H180V${topBase.toFixed(2)}Q120 ${topCurve.toFixed(2)} 60 ${topBase.toFixed(2)}Z`);
-          topSand.setAttribute('opacity', Math.max(0, 1 - eased * 1.08).toFixed(2));
-          topShimmer.setAttribute('d', `M74 54H166V${Math.max(42, topBase - 8).toFixed(2)}Q120 ${topHighlight.toFixed(2)} 74 ${Math.max(42, topBase - 8).toFixed(2)}Z`);
-          topShimmer.setAttribute('opacity', Math.max(0, 0.42 * (1 - eased * 1.05)).toFixed(2));
+          topSand.setAttribute('d', `M60 ${topSurface.toFixed(2)}H180V171Q120 ${topCurve.toFixed(2)} 60 171Z`);
+          topSand.setAttribute('opacity', Math.max(0, 1 - eased * 1.05).toFixed(2));
+          topShimmer.setAttribute('d', `M74 ${topShimmerSurface.toFixed(2)}H166V171Q120 ${topShimmerCurve.toFixed(2)} 74 171Z`);
+          topShimmer.setAttribute('opacity', Math.max(0, 0.42 * (1 - eased * 1.08)).toFixed(2));
           bottomSand.setAttribute('d', `M60 318H180V${pileTop.toFixed(2)}Q120 ${pileCurve.toFixed(2)} 60 ${pileTop.toFixed(2)}Z`);
-          bottomGlow.setAttribute('d', `M72 318H168V${(pileTop + 2).toFixed(2)}Q120 ${(pileCurve - 4).toFixed(2)} 72 ${(pileTop + 2).toFixed(2)}Z`);
+          bottomGlow.setAttribute('d', `M72 318H168V${(pileTop + 2).toFixed(2)}Q120 ${(pileCurve + 6).toFixed(2)} 72 ${(pileTop + 2).toFixed(2)}Z`);
           bottomGlow.setAttribute('opacity', (0.58 + eased * 0.15).toFixed(2));
+
+          const finished = state.finished || state.remainingMs <= 0;
+          topSand.style.visibility = finished ? 'hidden' : 'visible';
+          topShimmer.style.visibility = finished ? 'hidden' : 'visible';
 
           const flowStrength = state.running ? 1 : 0;
           const fillText = state.finished ? 'Done — flip the glass' : state.running ? 'Running' : state.remainingMs === state.durationMs ? 'Ready' : 'Paused';
@@ -475,14 +480,14 @@
           glassWrap.parentElement.classList.toggle('running', state.running);
 
           const neckY = 171;
-          const lowerY = 303;
+          const lowerY = 206;
           const travel = lowerY - neckY;
           streamSeeds.forEach((grain, index) => {
             const node = grainNodes[index];
-            const cycle = ((progress * 1.2 * grain.speed) + grain.phase) % 1;
-            const active = state.running && cycle < 0.97;
+            const cycle = ((progress * 1.65 * grain.speed) + grain.phase) % 1;
+            const active = state.running && cycle < 0.92;
             const y = neckY + cycle * travel;
-            const sway = Math.sin((progress * 12) + grain.phase * Math.PI * 5) * 4;
+            const sway = Math.sin((progress * 12) + grain.phase * Math.PI * 5) * (1.6 + eased * 1.4);
             node.setAttribute('cx', (grain.x + sway).toFixed(2));
             node.setAttribute('cy', y.toFixed(2));
             node.setAttribute('opacity', active ? Math.max(0, 1 - Math.abs(cycle - 0.5) * 1.6).toFixed(2) : '0');
@@ -490,11 +495,11 @@
 
           pileSeeds.forEach((grain, index) => {
             const node = pileNodes[index];
-            const spread = 42 + eased * 18;
-            const moundDepth = 7 + eased * 14;
-            const moundCurve = 1 - Math.pow(Math.abs(grain.offset), 1.35);
-            const x = 120 + grain.offset * spread + Math.sin((progress * 8) + grain.phase * Math.PI * 4) * (1.1 + grain.depth * 1.8);
-            const y = pileTop + (1 - moundCurve) * moundDepth + grain.depth * (5 + eased * 6);
+            const spread = 39 + eased * 16;
+            const moundDepth = 8 + eased * 16;
+            const moundCurve = 1 - Math.pow(Math.abs(grain.offset), 1.2);
+            const x = 120 + grain.offset * spread + Math.sin((progress * 8) + grain.phase * Math.PI * 4) * (0.9 + grain.depth * 1.5);
+            const y = pileTop + (1 - moundCurve) * moundDepth + grain.depth * (4 + eased * 5);
             node.setAttribute('cx', x.toFixed(2));
             node.setAttribute('cy', y.toFixed(2));
             node.setAttribute('opacity', (0.55 + grain.depth * 0.35).toFixed(2));
