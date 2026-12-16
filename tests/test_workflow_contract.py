@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -95,6 +96,9 @@ class WorkflowContractTests(unittest.TestCase):
         contents = "\n".join(path.read_text(encoding="utf-8") for path in self.workflow_files())
         for required in ("scheduleTrigger", "Ready for approval", "Approved", "Your QA", "Done", "issue-"):
             self.assertIn(required, contents)
+
+    def test_refinement_sources(self):
+        subprocess.run(["node", str(Path(__file__).with_name("research.cjs"))], check=True)
 
     def test_refinement_checks_author_and_never_approves(self):
         workflow = json.loads((WORKFLOWS / "01-refine-issues.json").read_text(encoding="utf-8"))

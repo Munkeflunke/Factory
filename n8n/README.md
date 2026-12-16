@@ -101,7 +101,7 @@ See [runner setup](../runner/README.md). Leave manual dispatcher 02 inactive.
 01 selects the oldest eligible Ideas issue by the configured human and
 requires a durable runner reservation before changing labels. The initial
 model request runs once, even when the label API returns multiple items.
-Both refinement paths use a 60-second timeout and no automatic retries.
+Both refinement paths use a 90-second model timeout and no automatic retries.
 Responses must pass the template and structured output checks. In one-task
 mode further discussion does not invoke another model call.
 
@@ -113,6 +113,33 @@ before authorizing further work. Only the configured human can replace
 alone never starts coding. 03 limits its writes to the reserved issue
 and 04 checks the runner's build permission. One new human authorization
 is required for any further paid launch, including question resumes.
+
+## Public sources in workflow 01
+
+The initial and discussion paths select at most four distinct public HTTPS
+links from the issue or discussion. The HTTP Request nodes named Fetch public
+issue sources and Fetch public discussion sources must have **no credential**.
+They accept specific PokéAPI routes and PNG files in the PokeAPI sprites
+repository. Redirects are off. Requests time out after six seconds. The
+following Code node discards responses above 524288 characters and extracts
+short field samples or checks the PNG signature. Empty URL lists skip HTTP.
+An unavailable source is marked unverified. The agent never downloads a
+dataset into the coding container.
+
+The two Responses requests allow one hosted web search per refinement. The
+search is required when the issue mentions an API, endpoint, library, dataset
+or documentation and no link could be checked. It costs a small fee and about
+8,000 input tokens. `gpt-4.1-mini` cannot limit a search to chosen sites, so it
+covers the whole web, and the issue text itself can become the search query.
+Keep private details out of issues. The comment separates links that answered
+(GET 200) from web pages that were only read. Check them before approval.
+
+To fetch from another API, add its exact path pattern to both URL selectors.
+Keep them strict: n8n can reach the host runner, so never allow any address.
+Links inside acceptance criteria lose their `https://`, because the review
+refuses criteria with links. `factory restart` updates this workflow.
+The existing first-task switch still controls discussion refinements.
+No new runner endpoint, credentials or schedules are needed.
 
 ## Basic B runner network
 

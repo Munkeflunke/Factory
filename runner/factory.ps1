@@ -84,7 +84,7 @@ if (-not (Test-N8n)) {
 }
 docker exec factory-n8n mkdir -p $temp ; Test-Exit 'Reaching n8n'
 try {
-    foreach ($file in 'n8n\update-workflows.cjs', 'n8n\workflows\basic-b\05-collect-runner-results.json',
+    foreach ($file in 'n8n\update-workflows.cjs', 'n8n\workflows\01-refine-issues.json', 'n8n\workflows\basic-b\05-collect-runner-results.json',
                       'n8n\workflows\basic-b\06-review-pull-requests.json') {
         docker cp -q (Join-Path $repo $file) "factory-n8n:$temp/" ; Test-Exit "Copying $file"
     }
@@ -94,7 +94,7 @@ try {
     Write-Output '2. Stopping the runner'
     if ($old) { Stop-Process -Id $old.ProcessId -Confirm:$false }
 
-    Write-Output '3. Updating workflows 05 and 06'
+    Write-Output '3. Updating workflows 01, 05 and 06'
     docker exec factory-n8n n8n import:workflow "--input=$temp/update.json" | Out-Null ; Test-Exit 'Workflow import'
     foreach ($id in (docker exec factory-n8n cat "$temp/ids")) {
         docker exec factory-n8n n8n publish:workflow "--id=$id" | Out-Null ; Test-Exit "Publishing $id"

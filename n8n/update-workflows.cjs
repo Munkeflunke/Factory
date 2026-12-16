@@ -1,4 +1,4 @@
-// Runs inside the n8n container. Updates node parameters only and keeps saved credentials.
+// Runs inside the n8n container. Updates parameters, adds credential-free nodes and keeps saved credentials.
 const fs = require('node:fs'), crypto = require('node:crypto'), assert = require('node:assert/strict');
 const {DatabaseSync} = require('node:sqlite');
 const [action, folder] = process.argv.slice(2);
@@ -7,14 +7,18 @@ const host = url => String(url).replace(/^=/, '').match(/^https?:\/\/[^/{]+/)?.[
 const output = folder + '/update.json';
 if (action === 'prepare') {
   const updates = [];
-  for (const file of ['05-collect-runner-results.json', '06-review-pull-requests.json']) {
+  for (const file of ['01-refine-issues.json', '05-collect-runner-results.json', '06-review-pull-requests.json']) {
     const local = JSON.parse(fs.readFileSync(folder + '/' + file, 'utf8'));
     const rows = db.prepare('select * from workflow_entity where name=?').all(local.name);
     assert.equal(rows.length, 1, 'Expected one saved copy of ' + local.name);
     const saved = JSON.parse(rows[0].nodes);
-    assert.deepEqual(saved.map(n => n.name).sort(), local.nodes.map(n => n.name).sort(), 'Nodes differ: ' + local.name);
-    assert.deepEqual(JSON.parse(rows[0].connections), local.connections, 'Connections differ: ' + local.name);
-    const changed = [];
+    const added = local.nodes.filter(n => !saved.some(s => s.name === n.name));
+    assert.equal(saved.length + added.length, local.nodes.length, 'A saved node is missing from the file: ' + local.name);
+    // A new node may never bring or ask for a credential. Bind those by hand in n8n.
+    for (const node of added)
+      assert.ok(!node.credentials && (node.parameters.authentication || 'none') === 'none', 'New node needs a credential: ' + node.name);
+    const changed = added.map(n => n.name + ' (new)');
+    try { assert.deepEqual(JSON.parse(rows[0].connections), local.connections); } catch { changed.push('connections'); }
     const nodes = saved.map(node => {
       const next = local.nodes.find(n => n.name === node.name);
       assert.equal(next.type, node.type);
@@ -22,7 +26,7 @@ if (action === 'prepare') {
       assert.equal(host(next.parameters.url), host(node.parameters.url), 'Host changed: ' + node.name);
       try { assert.deepEqual(next.parameters, node.parameters); } catch { changed.push(node.name); }
       return {...node, parameters: next.parameters};
-    });
+    }).concat(added);
     console.log(local.name + ': ' + (changed.length ? 'update ' + changed.join(', ') : 'already current'));
     updates.push({...local, id: rows[0].id, active: false, versionId: crypto.randomUUID(), nodes,
       settings: JSON.parse(rows[0].settings || '{}')});

@@ -54,7 +54,7 @@ Run these from the repository root as `.\factory <command>`. After
 | Command | Effect |
 | --- | --- |
 | `start` | Start n8n and the runner |
-| `restart` | Update workflows 05 and 06, then restart n8n and the runner |
+| `restart` | Update workflows 01, 05 and 06, then restart n8n and the runner |
 | `stop` | Stop both. Refused while a build is running |
 | `status` | Show what is running and the latest builds |
 | `check` | Test the setup without changing it |

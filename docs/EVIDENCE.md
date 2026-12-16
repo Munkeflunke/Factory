@@ -1,6 +1,6 @@
 # Live task register
 
-**2 of 5 required live tasks recorded.** One was delivered and one was rejected in human QA.
+**3 of 5 required live tasks recorded.** Two were delivered and one was rejected in human QA.
 
 Add one entry per real issue. Keep retries and revisions with the original
 task. Record unsuccessful attempts as well as successful ones.
@@ -9,6 +9,7 @@ task. Record unsuccessful attempts as well as successful ones.
 | --- | --- | --- | --- | --- | --- | --- |
 | [#2 Two-player chess](https://github.com/Munkeflunke/Factory/issues/2) | [#3](https://github.com/Munkeflunke/Factory/pull/3), `5d852ea` | Merged into `factory-builds`, Done | 39 min | 0 | 0 failures, 1 revision | Specification answers, one correction request |
 | [#4 Skomar](https://github.com/Munkeflunke/Factory/issues/4) | [#5](https://github.com/Munkeflunke/Factory/pull/5), `9fc710c` | Rejected, PR closed without merging | 14 h 9 min, including the night | 0 | 0 reported failures, 5 revisions | Specification answers, five correction requests |
+| [#6 Hourglass timer](https://github.com/Munkeflunke/Factory/issues/6) | [#7](https://github.com/Munkeflunke/Factory/pull/7), `c032555` | Merged into `factory-builds`, Done | 41 min | 0 | 0 failures, 2 revisions | Two correction requests |
 
 Notes on #2, 15 December 2026:
 
@@ -49,12 +50,33 @@ Changes made after #4, 16 December 2026:
 | Tests that never used the application | The runner disables the browser code and requires the tests to fail |
 | Crashes reached human QA | The runner opens the application itself and rejects errors and empty pages |
 | Earlier demands were lost | All human comments go to Codex and the reviewer in every round |
-| Coding and review settings | Both use `gpt-5.4-mini` with high reasoning for coding and medium for review. The runner records token use |
+| Small, older models | `gpt-5.4-mini` for coding and review in #6. Coding now uses `gpt-6.2-sol`. The runner records token use |
 | The reviewer was blind | It receives screenshots and answers each demand. Finished needs browser proof |
 
 As a local check, the new runner checks rejected both `99c37d4` and `9fc710c` and
-accepted the chess application. No live task has used them yet, and they cannot
-prove that rules or scoring are right.
+accepted the chess application. #6 was the first live task to use them. They cannot
+prove that rules, scoring or animation are right.
+
+Notes on #6, 16 December 2026:
+
+- Runs `21d82cbd`, `0a0f02c2` and `051fcb43`. The first live task with the real
+  browser check and with screenshots in the review.
+- The AI review marked the first build `f2d1a7a` as Finished. The human found that
+  resuming after a pause restarted the timer, the time covered the glass and the
+  sand hung in the air.
+- The second build fixed the timer but not the sand. Its review said Check by hand.
+  The human saw that the test looked at one element only and required a test that
+  fails on that version.
+- The human merged the third build `c032555` two and a half minutes after it
+  arrived, before the AI review had run. It has no AI verdict.
+- Coding used 3,315,048 input tokens, 3,064,192 of them cached, and 73,992 output
+  tokens, about $0.75. The two reviews used 33,774 input and 10,804 output tokens,
+  about $0.07. Refinement usage is unknown.
+
+Refinement can read public sources since 16 December 2026. Local paid tests before
+the rollout showed that `gpt-4.1-mini` refuses a site filter, puts links in the
+criteria and skips the search unless it is required. All three were corrected. No
+live issue has used it yet.
 
 An earlier chess attempt, issue #1, got stuck when Codex exited with code 1. That
 issue was deleted, so it has no public record and is not counted.
