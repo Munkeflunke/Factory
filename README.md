@@ -13,6 +13,7 @@ A human approves every build and merges every result.
 | [Skomar](application/skomar/) | Rejected in human QA, [known faults](docs/EVIDENCE.md) | [Issue #4](https://github.com/Munkeflunke/Factory/issues/4), [PR #5](https://github.com/Munkeflunke/Factory/pull/5) | Open `application/skomar/index.html` |
 | [Hourglass timer](application/hourglass/) | Delivered | [Issue #6](https://github.com/Munkeflunke/Factory/issues/6), [PR #7](https://github.com/Munkeflunke/Factory/pull/7) | `python application/hourglass/app.py`, then open <http://127.0.0.1:8000> |
 | [Pokédex](application/pokedex/) | Delivered, [small data differences](docs/EVIDENCE.md) | [Issue #8](https://github.com/Munkeflunke/Factory/issues/8), [PR #9](https://github.com/Munkeflunke/Factory/pull/9) | `python -m http.server 8000 --bind 127.0.0.1 --directory application/pokedex`, then open <http://127.0.0.1:8000>. Needs internet |
+| [Artmap](application/artmap/) | Delivered | [Issue #10](https://github.com/Munkeflunke/Factory/issues/10), [PR #11](https://github.com/Munkeflunke/Factory/pull/11) | `python -m http.server 8000 --bind 127.0.0.1 --directory application/artmap`, then open <http://127.0.0.1:8000>. Needs internet |
 
 Run one application at a time, because they share port 8000.
 

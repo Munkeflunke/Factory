@@ -1,6 +1,6 @@
 # Live task register
 
-**4 of 5 required live tasks recorded.** Three were delivered and one was rejected in human QA.
+**5 of 5 required live tasks recorded.** Four were delivered and one was rejected in human QA.
 
 Add one entry per real issue. Keep retries and revisions with the original
 task. Record unsuccessful attempts as well as successful ones.
@@ -11,6 +11,7 @@ task. Record unsuccessful attempts as well as successful ones.
 | [#4 Skomar](https://github.com/Munkeflunke/Factory/issues/4) | [#5](https://github.com/Munkeflunke/Factory/pull/5), `9fc710c` | Rejected, PR closed without merging | 14 h 9 min, including the night | 0 | 0 reported failures, 5 revisions | Specification answers, five correction requests |
 | [#6 Hourglass timer](https://github.com/Munkeflunke/Factory/issues/6) | [#7](https://github.com/Munkeflunke/Factory/pull/7), `c032555` | Merged into `factory-builds`, Done | 41 min | 0 | 0 failures, 2 revisions | Two correction requests |
 | [#8 Pokédex](https://github.com/Munkeflunke/Factory/issues/8) | [#9](https://github.com/Munkeflunke/Factory/pull/9), `88fe9dc` | Merged into `factory-builds`, Done | 42 min | 0 | 1 failure, 1 retry | Specification edits and answers, one comment after Stuck |
+| [#10 Artmap](https://github.com/Munkeflunke/Factory/issues/10) | [#11](https://github.com/Munkeflunke/Factory/pull/11), `dba4fcc` | Merged into `factory-builds`, Done | 40 min | 0 | 0 failures, 1 revision | Specification corrected before approval, one correction request |
 
 Notes on #2, 15 December 2026:
 
@@ -98,6 +99,29 @@ Notes on #8, 16 December 2026:
   tokens, about $0.53. The posted review used 34,217 input and 5,009 output tokens,
   about $0.05. Usage of the lost review and of refinement is unknown.
 - The application moved to `application/pokedex` after the merge.
+
+Notes on #10, 16 December 2026:
+
+- Runs `62fc1acf` and `6a8ebec1`. From Building to a PR ready for QA took about
+  7 minutes and 5 minutes. No build got stuck.
+- The issue named no API. Refinement found the Metropolitan Museum API by itself and
+  its calls answered 200, but that API only covers the museum's own collection, so it
+  could not supply works from other museums. This was caught before approval. The
+  specification was changed to the Wikipedia API and Natural Earth map data, after
+  trying both. An answer of 200 does not show that a source fits the task.
+- The AI review of the first version `62cfdbf` said Finished with no findings. It also
+  warned that live data was not tested. A check of all 33 artworks with live data then
+  found 3 without an image, because Codex had no internet and had written article
+  titles that do not exist. One correction request fixed them.
+- The final version `dba4fcc` passed 9 tests, and a new live check showed an image,
+  licence and source link for all 33 artworks.
+- **The final version got no AI review.** Its diff was 65,845 bytes and the limit is
+  64,000. The runner skipped it and wrote only a general error in the n8n log, not on
+  the PR. The human knew this and merged after QA. The limit and the missing message
+  on the PR are known faults in Factory and have not been fixed.
+- Coding used 1,043,345 input tokens, 967,182 of them cached, and 26,609 output
+  tokens, about $0.55. The one review used 29,889 input and 6,262 output tokens, about
+  $0.05. Refinement usage is unknown.
 
 Refinement can read public sources since 16 December 2026. Local paid tests before
 the rollout showed that `gpt-4.1-mini` refuses a site filter, puts links in the
