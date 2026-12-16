@@ -59,7 +59,7 @@ export const museums = [
     name: "Gemäldegalerie", city: "Berlin", country: "Germany", lon: 13.3651, lat: 52.5086,
     works: [
       ["The Glass of Wine", "Johannes Vermeer", "c. 1659–1661", "The Glass of Wine"],
-      ["Woman with a Pearl Necklace", "Johannes Vermeer", "c. 1662–1665", "Woman with a Pearl Necklace (Vermeer)"],
+      ["Woman with a Pearl Necklace", "Johannes Vermeer", "c. 1662–1665", "Woman with a Pearl Necklace"],
       ["Netherlandish Proverbs", "Pieter Bruegel the Elder", "1559", "Netherlandish Proverbs"],
     ],
   },
@@ -83,8 +83,8 @@ export const museums = [
     name: "National Gallery of Victoria", city: "Melbourne", country: "Australia", lon: 144.9694, lat: -37.8226,
     works: [
       ["Shearing the Rams", "Tom Roberts", "1890", "Shearing the Rams"],
-      ["The Purple Noon's Transparent Might", "Arthur Streeton", "1896", "The Purple Noon's Transparent Might"],
-      ["Lost", "Frederick McCubbin", "1886", "Lost (McCubbin)"],
+      ["The Purple Noon's Transparent Might", "Arthur Streeton", "1896", "The purple noon's transparent might"],
+      ["The Banquet of Cleopatra", "Giovanni Battista Tiepolo", "1744", "The Banquet of Cleopatra (Tiepolo)"],
     ],
   },
 ].map(museum => ({

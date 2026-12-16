@@ -178,7 +178,37 @@ class ArtmapBrowserTests(unittest.TestCase):
             "File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg",
             "File:The_Night_Watch_-_HD.jpg",
             "File:Sandro_Botticelli_-_La_nascita_di_Venere.jpg",
+            "File:Woman_with_a_Pearl_Necklace.jpg",
+            "File:Purple_noons_transparent_might.jpg",
+            "File:Banquet_of_Cleopatra.jpg",
         })
+
+    def test_corrected_catalogue_artworks_load_images_and_credits(self):
+        self.start()
+        works = [
+            ("Gemäldegalerie", "Berlin, Germany", "Woman with a Pearl Necklace", "Johannes Vermeer",
+             "c. 1662–1665", "pearl-necklace.png", "Woman_with_a_Pearl_Necklace.jpg"),
+            ("National Gallery of Victoria", "Melbourne, Australia", "The Purple Noon's Transparent Might",
+             "Arthur Streeton", "1896", "purple-noon.png", "Purple_noons_transparent_might.jpg"),
+            ("National Gallery of Victoria", "Melbourne, Australia", "The Banquet of Cleopatra",
+             "Giovanni Battista Tiepolo", "1744", "banquet-of-cleopatra.png", "Banquet_of_Cleopatra.jpg"),
+        ]
+        for museum, place, title, artist, year, thumbnail, source in works:
+            with self.subTest(artwork=title):
+                try:
+                    self.open_from_pin(museum, title)
+                    self.assert_art(title, artist, year, museum, place)
+                    image = self.dialog.get_by_role("img", name=title, exact=True)
+                    expect(image).to_have_attribute("src", f"https://upload.wikimedia.org/test/{thumbnail}")
+                    expect(image).to_be_visible()
+                    self.page.wait_for_function("document.querySelector('dialog img')?.naturalWidth > 0")
+                    expect(self.dialog.get_by_text("Licence: Public domain")).to_be_visible()
+                    expect(self.dialog.get_by_role("link", name="Image source")).to_have_attribute(
+                        "href", f"https://commons.wikimedia.org/wiki/File:{source}",
+                    )
+                finally:
+                    self.page.keyboard.press("Escape")
+        expect(self.museum.get_by_text("Lost", exact=True)).to_have_count(0)
 
     def test_outages_and_retry_preserve_facts(self):
         self.start(land=False, api=False)
