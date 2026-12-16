@@ -68,7 +68,10 @@ Notes on #6, 16 December 2026:
   The human saw that the test looked at one element only and required a test that
   fails on that version.
 - The human merged the third build `c032555` two and a half minutes after it
-  arrived, before the AI review had run. It has no AI verdict.
+  arrived. It has no AI verdict. The reviewer had answered, but the runner rejected
+  the answer with error 400 at 15:21, about a minute before the merge. Neither the
+  answer nor the reason was saved. An earlier version of this note wrongly said
+  that the review had not run.
 - Coding used 3,315,048 input tokens, 3,064,192 of them cached, and 73,992 output
   tokens, about $0.75. The two reviews used 33,774 input and 10,804 output tokens,
   about $0.07. Refinement usage is unknown.
@@ -79,7 +82,7 @@ criteria and skips the search unless it is required. All three were corrected. T
 first version only accepted addresses from one example API. It was replaced the same
 day by a general one, tried with short prompts about weather, currency, earthquakes,
 books, countries, recipes and games. Electricity prices ended without a working source
-because the API refused further calls (429). No live issue has used it yet.
+because the API refused further calls (429). Issue #8 was the first live use.
 
 The last Skomar build `9fc710c` was copied unchanged to `application/skomar` on
 16 December 2026 to keep all three results together. It is still a rejected build

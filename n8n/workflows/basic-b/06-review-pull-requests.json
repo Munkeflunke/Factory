@@ -289,11 +289,12 @@
       "position": [
         3232,
         120
-      ]
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "const messages=$json.output?.filter(x=>x.type==='message');\nconst content=messages?.[0]?.content;\nif($json.status!=='completed' || messages?.length!==1 || content?.length!==1 || content[0].type!=='output_text')\n  throw new Error('Incomplete or refused review');\nlet report;\ntry {report=JSON.parse(content[0].text);} catch {throw new Error('Invalid review JSON');}\nreturn [{json:{claim:$('Reserve tested head').first().json.claim,report,input_tokens:$json.usage?.input_tokens,output_tokens:$json.usage?.output_tokens}}];"
+        "jsCode": "const claim=$('Reserve tested head').first().json.claim;\n// The runner saves every unusable answer with its reason. Nothing is dropped here.\nconst fail=(failure,answer)=>[{json:{claim,failure,answer:String(answer||'').slice(0,20000)}}];\nif($json.error || !$json.status) return fail('request',$json.error?.message||$json.error);\nconst messages=$json.output?.filter(x=>x.type==='message');\nconst content=messages?.[0]?.content;\nif($json.status!=='completed' || messages?.length!==1 || content?.length!==1 || content[0].type!=='output_text')\n  return fail('refused',JSON.stringify({status:$json.status,details:$json.incomplete_details,content}));\nlet report;\ntry {report=JSON.parse(content[0].text);} catch {return fail('json',content[0].text);}\nreturn [{json:{claim,report,input_tokens:$json.usage?.input_tokens,output_tokens:$json.usage?.output_tokens}}];"
       },
       "id": "f0000000-0000-4000-8000-000000000012",
       "name": "Accept one complete response",

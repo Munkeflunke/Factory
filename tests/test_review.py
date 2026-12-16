@@ -14,7 +14,7 @@ from contextlib import closing
 from pathlib import Path
 
 from runner.models import REVIEW
-from runner.review import browser_verified, changed_lines, evidence, render, request, required_criteria, step, verdict
+from runner.review import repair, browser_verified, changed_lines, evidence, render, request, required_criteria, step, verdict
 from runner.service import RunnerConfig, create_server
 from runner.store import TaskStore
 
@@ -144,6 +144,12 @@ class AdvisoryTests(unittest.TestCase):
         for case in ("before", "after", "refusal", "closed", "already-posted"):
             self.new_run("new line " + case)
             self.simulate(case)
+            if case == "refusal":  # One new attempt, then a visible failure. Both answers are kept.
+                self.simulate("refused-twice")
+                with closing(sqlite3.connect(self.store.path)) as db:
+                    saved = db.execute("SELECT reason,answer FROM review_rejections WHERE sha=?", (self.sha,)).fetchall()
+                self.assertEqual(len(saved), 2)
+                self.assertIn("incomplete", saved[0][1])
             if case in ("before", "already-posted"):
                 with closing(sqlite3.connect(self.store.path)) as db:
                     self.assertIsNone(db.execute("SELECT id FROM advisory_reviews WHERE sha=?", (self.sha,)).fetchone())
@@ -185,6 +191,56 @@ class AdvisoryTests(unittest.TestCase):
                      [dict(row, missing_tests="secret=fixture")]):
             with self.assertRaises(ValueError):
                 render(claim, dict(criteria=rows, findings=[], previous=[]), dict(criteria=["Read"], flagged=False, locations=[("a.py", "new", 8)]))
+
+    def test_one_broken_part_does_not_discard_the_review(self):
+        claim = dict(criteria=3, sha="a" * 40, issue=7)
+        context = dict(criteria=["One", "Two", "Three"], flagged=False, locations=[["a.js", "new", 8]], verified=True,
+                       demands=["C1", "C2"], previous=["F1"], live=["api.example.com"], images=True)
+        good = dict(path="a.js", side="new", line=8)
+
+        def row(number, status, citation, evidence="Seen"):
+            return dict(criterion=number, status=status, citation=citation, evidence=evidence, missing_tests="")
+        finding = dict(good, severity="high", impact="Broken", fix="Fix", regression_test="Test")
+        report = dict(criteria=[row(2, "supported", dict(good, line=99)), row(1, "supported", good, "See https://x.example " + "y" * 900)],
+                      previous=[], findings=[dict(finding, line=50)],
+                      demands=[dict(comment="C1", demand="@human password=fixture", status="met", evidence="Seen")])
+        fixed, notes, unplaced = repair(report, claim, context)
+        self.assertEqual([r["status"] for r in fixed["criteria"]], ["supported", "unknown", "unknown"])
+        self.assertEqual([d["status"] for d in fixed["demands"]], ["met", "unknown"])
+        self.assertEqual((len(notes), unplaced, fixed["previous"][0]["status"]), (2, True, "unknown"))
+        text = render(claim, fixed, context, notes, unplaced)
+        for part in ("Check by hand", "not in the change", "Broken", "api.example.com", "Images not reviewed"):
+            self.assertIn(part, text)
+        self.assertNotIn("fixture", text)
+        self.assertNotIn("Finished", text)
+        # A defect without its own finding still asks for another run.
+        fixed, notes, unplaced = repair(dict(report, criteria=[row(n, "defect" if n == 1 else "supported", good) for n in (1, 2, 3)],
+                                             findings=[]), claim, context)
+        self.assertEqual(len(fixed["findings"]), 1)
+        self.assertIn("Needs another run", render(claim, fixed, context, notes, unplaced))
+        # A lost serious finding never becomes Finished.
+        clean = dict(criteria=[row(n, "supported", good) for n in (1, 2, 3)], findings=[dict(finding, line=50)], previous=[])
+        simple = dict(context, demands=[], previous=[])
+        self.assertNotIn("**Finished", render(claim, *(lambda r: (r[0], simple, *r[1:]))(repair(clean, claim, simple))))
+        for broken in (None, [], {}, dict(criteria=[])):
+            with self.assertRaises(ValueError):
+                repair(broken, claim, context)
+        image = "diff --git a/a.png b/a.png\nBinary files /dev/null and b/a.png differ\n"
+        self.assertIsNotNone(evidence(self.spec, image + "+x", self.result, []))
+        self.assertIsNone(evidence(self.spec, image.replace(".png", ".exe"), self.result, []))
+
+    def test_lost_review_is_retried_with_the_first_comments(self):
+        self.setup_runner()
+        body = dict(pulls=[dict(pr=8, issue=7, base=self.base, sha=self.sha)], model=REVIEW)
+        self.store.save_feedback(self.sha, [dict(body="Show an error", path=None)])
+        first = step(self.store, self.config, "prepare", body)
+        self.assertIn("Show an error", json.dumps(first["request"]))
+        self.assertNotIn("claim", step(self.store, self.config, "prepare", body))
+        with closing(sqlite3.connect(self.store.path)) as db:
+            db.execute("UPDATE advisory_reviews SET created=datetime('now','-11 minutes')")
+            db.commit()
+        second = step(self.store, self.config, "prepare", body)
+        self.assertNotEqual(first["claim"], second["claim"])
 
     def test_validate_changed_lines(self):
         diff = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n"

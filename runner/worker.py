@@ -319,7 +319,10 @@ class TaskWorker:
                      f"Before you finish, run: python /browser_check.py {folder} and look at the screenshots it lists. "
                      "The runner repeats that check and rejects script errors and empty pages. "
                      "Report done only for behavior you saw working. If you cannot verify a requirement, "
-                     "report stuck and name it. ")
+                     "report stuck and name it. The one exception is a live external service, because you have no internet. "
+                     "Then verify the same behavior with a small saved sample in the real response format, and also the "
+                     "message shown when the service cannot be reached. Report done and name in the summary what the human "
+                     "must check with live data. Never ship the sample as a substitute for the service. ")
         limits = (f"You have at most {self.config.request_limit} model requests for the whole task, so combine related commands. "
                   "Write large files in several steps of at most 250 lines each. "
                   "In the acceptance criteria, checked boxes are required and unchecked boxes are optional. "
@@ -546,6 +549,7 @@ class TaskWorker:
             self._check_application_scope(workspace, payload)
         after = fix.get("after") if fix else None
         payload["feedback"] = reviewed_feedback(payload, published, base=self._base_branch, after=after)
+        self.store.save_feedback(run_id, payload["feedback"])
         payload["previous_failure"] = self.store.last_failure(run_id)
         if fix and "feedback" in fix and payload["feedback"] != fix["feedback"]:
             if not continued:

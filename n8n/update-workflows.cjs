@@ -31,7 +31,9 @@ if (action === 'prepare') {
       // A credential must never follow a request to a different server.
       assert.equal(host(next.parameters.url), host(node.parameters.url), 'Host changed: ' + node.name);
       try { assert.deepEqual(next.parameters, node.parameters); } catch { changed.push(node.name); }
-      return {...node, parameters: next.parameters};
+      if ((next.onError || null) !== (node.onError || null)) changed.push(node.name + ' (errors)');
+      const {onError, ...rest} = node;
+      return {...rest, parameters: next.parameters, ...(next.onError ? {onError: next.onError} : {})};
     }).concat(added);
     console.log(local.name + ': ' + (changed.length ? 'update ' + changed.join(', ') : 'already current'));
     updates.push({...local, id: rows[0].id, active: false, versionId: crypto.randomUUID(), nodes,

@@ -56,6 +56,7 @@ class TaskStore:
                     findings TEXT NOT NULL, comment_hash TEXT NOT NULL,
                     fix_run_id TEXT UNIQUE REFERENCES runs(run_id)
                 );
+                CREATE TABLE IF NOT EXISTS run_feedback (run_id TEXT PRIMARY KEY, feedback TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS verified_revisions (
                     run_id TEXT PRIMARY KEY REFERENCES runs(run_id), context TEXT NOT NULL
                 );
@@ -134,6 +135,16 @@ class TaskStore:
         folder = self.path.parent / "screenshots"
         folder.mkdir(exist_ok=True)
         (folder / f"{commit}.json").write_text(json.dumps(screenshots), encoding="utf-8")
+
+    def save_feedback(self, run_id: str, feedback: list) -> None:
+        """The human comments Codex received, so the first review sees the same text."""
+        with closing(self._connect()) as db:
+            db.execute("INSERT OR REPLACE INTO run_feedback VALUES (?,?)", (run_id, _canonical(feedback)))
+
+    def feedback(self, run_id: str) -> list:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT feedback FROM run_feedback WHERE run_id=?", (run_id,)).fetchone()
+            return json.loads(row["feedback"]) if row else []
 
     def screenshots(self, commit: str) -> list:
         try:

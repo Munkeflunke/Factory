@@ -32,8 +32,9 @@ async function execute(){
       if(url.startsWith('http://host.docker.internal:8788/v1/reviews/')){
         const response=await fetch('http://127.0.0.1:'+port+new URL(url).pathname,{
           method:'POST',headers:{Authorization:'Bearer '+process.env.FIXTURE_AUTH},body:JSON.stringify(body)});
-        assert.equal(response.status,200);
         result=await response.json();
+        if(response.status===400) throw Error(result.error);
+        assert.equal(response.status,200);
       }else if(url==='https://api.openai.com/v1/responses'){
         calls++;
         const data=JSON.parse(body.input);
@@ -45,18 +46,24 @@ async function execute(){
         assert.equal(body.store,false);
         const report={previous:[],criteria:[{criterion:1,citation:null,status:'unknown',evidence:'@human sample.py',
           missing_tests:'Check an empty file'}],findings:[{severity:'medium',side:'new',path:'sample.py',line:1,impact:'Fixture impact',fix:'Fixture fix',regression_test:'Check empty file'}]};
-        result={usage:{input_tokens:400,output_tokens:85},status:scenario==='refusal'?'incomplete':'completed',
+        result={usage:{input_tokens:400,output_tokens:85},status:scenario.startsWith('refus')?'incomplete':'completed',
           output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(report)}]}]};
       }else{
         assert.ok(url.startsWith('https://api.github.com/repos/owner/repo/'));
         const path=new URL(url).pathname.slice('/repos/owner/repo/'.length);
         if(p.method==='POST'){
           assert.equal(path,'issues/8/comments');
+          posts++;
+          if(scenario==='refused-twice') {
+            assert.ok(body.body.includes('AI review failed') && body.body.includes('refused or did not finish'));
+            items=[{json:{id:123}}];
+            history.set(node.name,items);
+            continue;
+          }
           assert.ok(body.body.includes(sha) && body.body.includes('Criterion 1 (unknown)'));
           assert.ok(!body.body.includes('@human'));
           assert.ok(body.body.includes('sample.py (new line 1)') && body.body.includes('Read a file'));
           assert.ok(body.body.includes('**Flagged**') && body.body.includes('Fixture fix'));
-          posts++;
           result={id:123};
         }else if(path==='pulls') {
           assert.equal(new URL(url).searchParams.get('base'),env.FACTORY_BASE_BRANCH||'main');
@@ -80,6 +87,6 @@ async function execute(){
   else if(scenario==='closed') await assert.rejects(execute,/left QA/);
   else if(scenario==='refusal') await assert.rejects(execute,/refused/);
   else await execute();
-  assert.equal(calls,['success','other-base','after','closed','refusal'].includes(scenario)?1:0);
-  assert.equal(posts,['success','other-base'].includes(scenario)?1:0);
+  assert.equal(calls,['success','other-base','after','closed','refusal','refused-twice'].includes(scenario)?1:0);
+  assert.equal(posts,['success','other-base','refused-twice'].includes(scenario)?1:0);
 })().catch(err=>{console.error(err.message);process.exitCode=1;});

@@ -1,12 +1,14 @@
 """Advisory review steps called by workflow 06. No model or GitHub credentials."""
 import hashlib
 import json
+import logging
 import re
 import sqlite3
 import subprocess
 import uuid
 from contextlib import closing
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .models import REVIEW, REVIEW_EFFORT
 from .worker import run_bounded, _safe_environment
@@ -50,6 +52,9 @@ RULES = (
     "only a few moments, so they never prove rules or scoring. "
     "tests_use_application is true only if the tests failed once the browser code was disabled. "
     "A test that reads source text, checks its own constants or repeats the logic proves nothing. Name it under missing_tests. "
+    "Without previous_findings, human_feedback was written before this first version was finished. "
+    "The runner has no internet, so live data cannot be shown by its tests. Judge the code and the saved samples, and "
+    "never call missing live proof a defect. "
     "If human_feedback is present, every product requirement in it is binding, also in items marked earlier. "
     "A newer item wins over an older one or the specification. In demands return one row per separate requirement "
     "with the id of its comment, and at least one row per comment. Use met only if the current code and a test or "
@@ -63,6 +68,8 @@ SENSITIVE = re.compile(
     r"\b[a-z]:[\\/]|/(?:home|users|root)/|(?:^|/)\.env(?:\W|$)|\.pem\b"
 )
 SHA = re.compile("[0-9a-f]{40}")
+IMAGE = re.compile(r"(?m)^Binary files .*\.(?:png|jpe?g|gif|webp|ico)\"? differ$")
+logger = logging.getLogger("factory.runner.review")
 TABLE = """CREATE TABLE IF NOT EXISTS advisory_reviews (
     id TEXT PRIMARY KEY, repo TEXT, pr INTEGER, sha TEXT, base TEXT, run_id TEXT,
     issue INTEGER, criteria INTEGER, state TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -105,7 +112,7 @@ def browser_verified(result):
             and result.get("tests_use_application") is True)
 
 
-def verdict(report, required, verified):
+def verdict(report, required, verified, unplaced=False):
     """Decide from validated rows. The model never states the verdict itself."""
     def place(item):
         return item["path"], item["side"], item["line"]
@@ -118,11 +125,13 @@ def verdict(report, required, verified):
     if (defects or "remaining" in previous or "not_met" in demands
             or any(f["severity"] != "low" and place(f) not in optional for f in report["findings"])):
         return "needs_another_run"
-    if not verified or "unknown" in previous + demands or any(needed and r["status"] == "unknown" for r, needed in rows):
+    if unplaced or not verified or "unknown" in previous + demands or any(needed and r["status"] == "unknown" for r, needed in rows):
         return "check_by_hand"
     return "finished"
 
 
+FAILURES = {"refused": "The reviewer refused or did not finish its answer",
+            "json": "The answer was not valid JSON", "request": "The request to the reviewer failed or timed out"}
 VERDICTS = {
     "finished": "## ✅ Finished\n\nThe application ran in a real browser and every requirement is supported. "
                 "Try it yourself, then merge.",
@@ -145,7 +154,7 @@ def evidence(spec, diff, result, answers):
                        for s, limit in ((spec, 50000), (diff, 64000), (output, 16000)))):
         return None
     criteria = acceptance_criteria(spec)
-    if not 1 <= len(criteria) <= 12 or "Binary files " in diff or "\ufffd" in diff:
+    if not 1 <= len(criteria) <= 12 or "Binary files " in IMAGE.sub("", diff) or "\ufffd" in diff:
         return None
     data = dict(specification=spec, criteria=criteria, required=required_criteria(spec), diff=diff, command=command,
                 output=output, answers=answers, flagged_files=result.get("flagged_files", []),
@@ -237,6 +246,92 @@ def request(data, model, screenshots=()):
                 text={"format": dict(type="json_schema", name="factory_review", strict=True, schema=schema)})
 
 
+def tidy(value):
+    """Make one reviewer text publishable without losing the rest of the review."""
+    text = value if isinstance(value, str) else ""
+    text = re.sub(r"https?://", "", text, flags=re.I).replace("<!--", "")
+    text = re.sub(r"[\x00-\x08\u202a-\u202e]", "", text).strip()
+    if SENSITIVE.search(text):
+        return "Withheld, because the text looked like a secret or a private path."
+    return (text[:780] + " [cut]" if len(text) > 790 else text) or "None stated."
+
+
+def repair(report, review, context):
+    """Keep every usable part of a review. A part that breaks a rule becomes unknown, never a pass.
+
+    Returns the report, notes for the human and whether a serious finding lost its place.
+    """
+    if not isinstance(report, dict) or not isinstance(report.get("criteria"), list):
+        raise ValueError("The answer did not have the agreed structure")
+    locations = {tuple(item) for item in context["locations"]}
+    notes, unplaced = [], False
+
+    def items(name):
+        value = report.get(name)
+        return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+    def place(item):
+        return (item.get("path"), item.get("side"), item.get("line")) if isinstance(item, dict) else None
+
+    def placed(item):
+        return all(isinstance(v, (str, int)) for v in place(item) or [None]) and place(item) in locations
+
+    given, rows = {}, []
+    for row in items("criteria"):
+        if type(row.get("criterion")) is int:
+            given.setdefault(row["criterion"], row)
+    if not given:
+        raise ValueError("The answer assessed no criteria")
+    for number in range(1, review["criteria"] + 1):
+        row = given.get(number, {})
+        status, citation = row.get("status"), row.get("citation")
+        evidence = tidy(row.get("evidence")) if row else "The reviewer did not assess this criterion."
+        if status not in ("supported", "defect"):
+            status, citation = "unknown", None
+        elif not placed(citation):
+            notes.append(f"Criterion {number} was called {status}, but cited a line that is not in the change.")
+            status, citation = "unknown", None
+        else:
+            citation = {key: citation[key] for key in ("path", "line", "side")}
+        rows.append(dict(criterion=number, status=status, citation=citation, evidence=evidence,
+                         missing_tests=tidy(row.get("missing_tests"))))
+    findings = []
+    for item in items("findings"):
+        severity = item.get("severity") if item.get("severity") in ("high", "medium", "low") else "medium"
+        if placed(item) and len(findings) < 8:
+            findings.append(dict(severity=severity, path=item["path"], line=item["line"], side=item["side"],
+                                 **{key: tidy(item.get(key)) for key in ("impact", "fix", "regression_test")}))
+        else:
+            unplaced = unplaced or severity != "low"
+            notes.append(tidy(f"A {severity} finding had no valid line: {item.get('impact')}"))
+    for row in rows:
+        if row["status"] == "defect" and place(row["citation"]) not in {place(f) for f in findings}:
+            if len(findings) < 8:
+                findings.append(dict(severity="medium", **row["citation"], impact=row["evidence"],
+                                     fix=f"Make criterion {row['criterion']} hold.", regression_test=row["missing_tests"]))
+            else:
+                notes.append(f"Criterion {row['criterion']} is a defect without its own finding.")
+                unplaced = True
+                row.update(status="unknown", citation=None)
+    earlier = {item.get("id"): item for item in items("previous") if isinstance(item.get("id"), str)}
+    previous = []
+    for identifier in context.get("previous", []):
+        item = earlier.get(identifier, {})
+        status = item.get("status") if item.get("status") in ("resolved", "remaining") else "unknown"
+        previous.append(dict(id=identifier, status=status, evidence=tidy(item.get("evidence"))))
+    fixed = dict(criteria=rows, findings=findings, previous=previous)
+    asked = context.get("demands", [])
+    if asked:
+        demands = [dict(comment=item["comment"], demand=tidy(item.get("demand")), evidence=tidy(item.get("evidence")),
+                        status=item.get("status") if item.get("status") in ("met", "not_met") else "unknown")
+                   for item in items("demands") if item.get("comment") in asked]
+        missing = [c for c in asked if c not in {item["comment"] for item in demands}]
+        fixed["demands"] = demands[:40 - len(missing)] + [
+            dict(comment=c, demand=f"Your comment {c}", status="unknown",
+                 evidence="The reviewer did not assess this comment.") for c in missing]
+    return fixed, notes[:12], unplaced
+
+
 def literal(value):
     if (not isinstance(value, str) or not value.strip() or len(value) > 800
             or SENSITIVE.search(value) or re.search(r"<!--|https?://|[\x00-\x08\u202a-\u202e]", value, re.I)):
@@ -244,7 +339,7 @@ def literal(value):
     return "    " + " ".join(value.replace("@", "(at)").split())
 
 
-def render(review, report, context):
+def render(review, report, context, notes=(), unplaced=False):
     asked = context.get("demands", [])
     if not isinstance(report, dict) or set(report) != {"criteria", "findings", "previous"} | ({"demands"} if asked else set()):
         raise ValueError("Invalid review")
@@ -263,6 +358,14 @@ def render(review, report, context):
     if not context.get("verified"):
         lines.append("> **Not verified in a browser** The runner has no proof that the application works and "
                      "that its tests depend on it. Try it yourself before deciding.")
+    if context.get("images"):
+        lines.append("> **Images not reviewed** The change adds or changes image files. Look at them yourself.")
+    if context.get("live"):
+        lines.append("> **Live data not tested** The runner has no internet. Open the application yourself and check "
+                     f"what it loads from: \x60{', '.join(context['live'])}\x60")
+    if notes:
+        lines.append("\n".join(["> **Check these by hand** Parts of the review broke a rule and do not count:"]
+                               + ["> - " + literal(note).strip().replace("\x60", "'") for note in notes]))
     locations = {tuple(item) for item in context["locations"]}
     defects = set()
     required = context.get("required") or [True] * len(rows)
@@ -330,7 +433,7 @@ def render(review, report, context):
     if defects:
         raise ValueError("Criterion defect lacks a matching finding")
     unknown = sum(row["status"] == "unknown" for row in rows)
-    decision = verdict(report, required, bool(context.get("verified")))
+    decision = verdict(report, required, bool(context.get("verified")), unplaced)
     lines.insert(1, VERDICTS[decision])
     lines.insert(5, f"**{len(findings)} findings, {unknown} of {len(rows)} criteria uncertain.** "
                  "Review covers the patch, test output and browser screenshots. Verify uncertain behavior manually.")
@@ -353,6 +456,29 @@ def local_diff(repo, base, head):
     return result.output
 
 
+def failed(row, reason):
+    return "\n\n".join([f"<!-- factory-advisory:{row['sha']} -->", "## AI review failed",
+                        f"Issue #{row['issue']} | Tested commit \x60{row['sha']}\x60",
+                        "There is **no AI verdict** for this version. Reason:", literal(reason),
+                        "Every answer is saved in the private runner database. The independent tests passed. "
+                        "Test the application yourself before you merge."])
+
+
+def reject(db, config, row, reason, answer):
+    """Save an unusable answer and its reason. True when one more attempt is allowed."""
+    db.execute("INSERT INTO review_rejections(repo,pr,sha,reason,answer) VALUES (?,?,?,?,?)",
+               (row["repo"], row["pr"], row["sha"], reason, json.dumps(answer, ensure_ascii=False)[:200000]))
+    count = db.execute("SELECT COUNT(*) FROM review_rejections WHERE repo=? AND pr=? AND sha=?",
+                       (row["repo"], row["pr"], row["sha"])).fetchone()[0]
+    again = count == 1 and config.review_limit is None  # A fixed allowance never pays twice.
+    logger.warning("review pr=%s sha=%s rejected, attempt=%s again=%s reason=%s",
+                   row["pr"], row["sha"][:7], count, again, reason)
+    if again:
+        db.execute("DELETE FROM advisory_context WHERE id=?", (row["id"],))
+        db.execute("DELETE FROM advisory_reviews WHERE id=? AND state='claimed'", (row["id"],))
+    return again
+
+
 def prepare(db, store, config, body):
     pulls, model = body.get("pulls"), body.get("model")
     if (not isinstance(pulls, list) or len(pulls) > 100 or not isinstance(model, str)
@@ -369,9 +495,14 @@ def prepare(db, store, config, body):
                        for k in ("sha", "base"))):
             raise ValueError("Invalid PR identity")
         pr, issue, sha, base = (pull[k] for k in ("pr", "issue", "sha", "base"))
-        if db.execute("SELECT 1 FROM advisory_reviews WHERE repo=? AND pr=? AND sha=?",
-                      (repository, pr, sha)).fetchone():
-            continue
+        seen = db.execute("SELECT *, created < datetime('now','-10 minutes') AS late FROM advisory_reviews "
+                          "WHERE repo=? AND pr=? AND sha=?", (repository, pr, sha)).fetchone()
+        if seen:
+            if (seen["state"] != "claimed" or not seen["late"] or config.review_limit is not None
+                    or db.execute("SELECT 1 FROM review_rejections WHERE repo=? AND pr=? AND sha=?",
+                                  (repository, pr, sha)).fetchone()):
+                continue
+            reject(db, config, seen, "No usable answer arrived within ten minutes", None)
         run = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE "
                          "ORDER BY created_at DESC, rowid DESC LIMIT 1", (f"{repository}#{issue}",)).fetchone()
         if not run or run["status"] != "done":
@@ -402,9 +533,14 @@ def prepare(db, store, config, body):
                 continue
             if previous.get("human"):
                 data["human_requested_revision"] = True
-            if len(json.dumps(data, ensure_ascii=False)) > 140000:
-                skipped.append(pr)
-                continue
+        else:  # Comments written while the first version was still being built.
+            data["human_feedback"] = [dict(id=f"C{i}", path=f.get("path"), body=f["body"], earlier=False)
+                                      for i, f in enumerate(store.feedback(run_id), 1)]
+        text = json.dumps(data, ensure_ascii=False)
+        if len(text) > 140000 or SENSITIVE.search(json.dumps(data["human_feedback"], ensure_ascii=False)):
+            skipped.append(pr)
+            continue
+        hosts = {urlsplit(u).hostname for u in (result.get("browser") or {}).get("failed_requests", [])}
         locations = sorted(changed_lines(data["diff"]))
         if not locations or len(locations) > 4000:
             skipped.append(pr)
@@ -416,6 +552,8 @@ def prepare(db, store, config, body):
                        regression_proven=data.get("regression_proven"),
                        previous=[f["id"] for f in data.get("previous_findings", [])],
                        demands=[f["id"] for f in data.get("human_feedback", [])], verified=browser_verified(result),
+                       images=bool(IMAGE.search(data["diff"])),
+                       live=sorted(h for h in hosts if h and re.fullmatch(r"[a-z0-9.-]{1,100}", h) and h != "127.0.0.1")[:6],
                        offer_fix=config.offer_fix and (not previous or config.launch_limit == 0))
         if body.get("preview") is True:
             return dict(pr=pr, issue=issue, sha=sha, base=base)
@@ -480,6 +618,8 @@ def step(store, config, action, body):
         db.execute("""CREATE TABLE IF NOT EXISTS advisory_context (
             id TEXT PRIMARY KEY REFERENCES advisory_reviews(id), context TEXT, diff_hash TEXT,
             rendered_at TEXT, posted_at TEXT, summary TEXT)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS review_rejections (
+            repo TEXT, pr INTEGER, sha TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP, reason TEXT, answer TEXT)""")
         if action == "prepare":
             return prepare(db, store, config, body)
         claim = body.get("claim")
@@ -495,9 +635,25 @@ def step(store, config, action, body):
                 raise ValueError("Missing review context")
             report = body.get("report")
             details = json.loads(context["context"])
-            comment = render(row, report, details)
+            if row["state"] != "claimed":
+                raise ValueError("Invalid or repeated review step")
+            try:
+                if body.get("failure"):
+                    raise ValueError(FAILURES.get(body["failure"], "The reviewer did not answer"))
+                fixed, notes, unplaced = repair(report, row, details)
+                comment = render(row, fixed, details, notes, unplaced)
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                reason = str(exc) if type(exc) is ValueError else "The answer did not have the agreed structure"
+                if reject(db, config, row, reason, report if report is not None else body.get("answer")):
+                    raise ValueError("Review rejected, one new attempt follows: " + reason) from exc
+                comment = failed(row, reason)
+                db.execute("UPDATE advisory_reviews SET state='rendered' WHERE id=? AND state='claimed'", (claim,))
+                return dict(comment=comment, pr=row["pr"])
+            if fixed != report:
+                logger.warning("review pr=%s sha=%s repaired: %s", row["pr"], row["sha"][:7], "; ".join(notes) or "text only")
+            report = fixed
             summary = dict(verdict=verdict(report, details.get("required") or [True] * len(report["criteria"]),
-                                           bool(details.get("verified"))),
+                                           bool(details.get("verified")), unplaced), repaired=notes,
                            demands=[item["status"] for item in report.get("demands", [])],
                            previous=[item["status"] for item in report["previous"]],
                            criteria=[item["status"] for item in report["criteria"]],

@@ -29,8 +29,9 @@ Flagged warnings. Only a human decides how to act on a review.
    [real browser check](../runner/README.md#real-browser-check). The model sees diff context only for changed files. Supplied
    paths do not establish which lines it used. It must distinguish unknown
    evidence from defects and address each acceptance checkbox in order.
-5. The runner pairs each row with its original acceptance criterion. It
-   rejects missing or unordered rows. A supported or defective criterion
+5. The runner pairs each row with its original acceptance criterion. A part
+   that breaks a rule does not discard the rest. It becomes unknown, the comment
+   lists it under **Check these by hand**, and it can never lead to Finished. A supported or defective criterion
    must cite a numbered changed line. A defect also needs a finding at the
    cited location. Unknown criteria have no citation and count toward the
    uncertainty total. The reviewer must address every earlier finding by ID
@@ -39,13 +40,19 @@ Flagged warnings. Only a human decides how to act on a review.
    A finding must cite an added or removed line in the local patch, with
    the correct file and side. Changed-line validation cannot establish that
    the model interpreted behavior correctly. Git-quoted paths that cannot
-   be matched fail validation. The comment repeats the Flagged warning
+   be matched count as invalid lines. The comment repeats the Flagged warning
    when the runner detected sensitive changes. Text uses literal blocks.
    The workflow checks the issue and both PR SHAs again before posting a
    [PR conversation comment](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment).
    The comment names the tested SHA because a last-moment push between the
    final read and write is possible. No merge, label, dispatch or approval
    request exists in this workflow.
+
+The first review also receives the comments Codex got while the first version was
+being built. The runner has no internet, so the comment names the hosts the
+application tried to reach and asks the human to test live data. Image files are
+named as not reviewed. Codex may report done when only a live service is
+unverified, provided its tests use a saved sample of the real format.
 
 The comment opens with one verdict: **Finished**, **Needs another run** or
 **Check by hand**. The runner derives it from the validated rows, so the model
@@ -194,11 +201,15 @@ in the diff, a hash of the patch, criterion status and
 severity lists, and UTC rendering and posting times. These rows follow the
 runner database lifetime. They do not prove a model read any particular
 line. A claimed row means the review was reserved. It may have stopped before or
-after inference. A rendered row means the output passed validation. A posted
+after inference. An answer that cannot be used at all is saved with its reason in
+`review_rejections`, and the reason is logged. `factory start` then makes one new
+attempt, also when no answer arrived within ten minutes. If that answer is
+unusable too, the PR gets **AI review failed** with the reason. With a fixed
+`--review-limit` there is no new attempt. A rendered row means the output passed validation. A posted
 row includes a GitHub receipt. Missing usage is unknown. Check the PR for
 the factory-advisory marker and verify provider usage before considering any
 manual recovery. Never replay a paid or posting node in isolation. Reservations
-survive restarts and are not automatically cleared. Preserve the runner database.
+survive restarts and are otherwise not cleared. Preserve the runner database.
 A new tested head can proceed without clearing the previous reservation.
 
 ## Live acceptance
