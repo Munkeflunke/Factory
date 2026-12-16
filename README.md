@@ -19,7 +19,7 @@ A human approves every build and merges every result.
 | --- | --- | --- |
 | Refine | n8n turns an idea into a [specification](examples/factory/specification-template.md) with the [refinement prompt](examples/factory/refinement-prompt.md). | The issue author discusses or approves it. |
 | Build | Basic A uses a manual Codex session. Basic B dispatches to the [runner](runner/README.md) over HTTP. | Only a verified human label event releases work. |
-| Review | The runner checks the branch and runs acceptance tests. n8n posts the evidence on a PR. | A human reviews and merges or closes the issue. |
+| Review | The runner runs acceptance tests and opens browser applications in Chromium. n8n posts the evidence on a PR. | A human reviews and merges or closes the issue. |
 
 ## Check a local checkout
 

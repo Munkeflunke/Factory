@@ -1,6 +1,6 @@
 # Live task register
 
-**1 of 5 required live tasks recorded.**
+**2 of 5 required live tasks recorded.** One was delivered and one was rejected in human QA.
 
 Add one entry per real issue. Keep retries and revisions with the original
 task. Record unsuccessful attempts as well as successful ones.
@@ -8,6 +8,7 @@ task. Record unsuccessful attempts as well as successful ones.
 | Issue | PR and tested commit | Outcome | Elapsed time | Questions | Failures and retries | Human interventions |
 | --- | --- | --- | --- | --- | --- | --- |
 | [#2 Two-player chess](https://github.com/Munkeflunke/Factory/issues/2) | [#3](https://github.com/Munkeflunke/Factory/pull/3), `5d852ea` | Merged into `factory-builds`, Done | 39 min | 0 | 0 failures, 1 revision | Specification answers, one correction request |
+| [#4 Skomar](https://github.com/Munkeflunke/Factory/issues/4) | [#5](https://github.com/Munkeflunke/Factory/pull/5), `9fc710c` | Rejected, PR closed without merging | 14 h 9 min, including the night | 0 | 0 reported failures, 5 revisions | Specification answers, five correction requests |
 
 Notes on #2, 15 December 2026:
 
@@ -21,6 +22,38 @@ Notes on #2, 15 December 2026:
   owner applied the first approval and tried the result.
 - The two AI reviews used 22,581 input and 1,613 output tokens. Coding usage
   and total cost are unknown.
+
+Notes on #4, 15 and 16 December 2026:
+
+- Six builds took between 61 and 106 seconds each. Every one passed its own tests.
+- The AI review marked `c9bfcc3`, `99c37d4` and `9fc710c` as Finished. The human
+  sent the first two back and rejected the last. `99c37d4` crashed on load and
+  showed an empty table. In `9fc710c` a pin fell before the first shot, fallen
+  pins stayed down, direct hits scored for the wrong player and the game locked
+  when the red ball was pocketed.
+- Codex had no way to run JavaScript. Its container held only Python, so its tests
+  searched the source text or checked their own constants.
+- Each correction round sent only the newest comments. The game rules from earlier
+  rounds were missing from the last build, and the specification never named them.
+- The reviewer saw only text and graded the original criteria, not later demands.
+- An AI assistant examined the last two builds and wrote the final correction
+  comment from the owner's account at the owner's direction.
+- The four posted AI reviews used 73,687 input and 4,821 output tokens. Coding
+  usage and total cost are unknown.
+
+Changes made after #4, 16 December 2026:
+
+| Cause | Change |
+| --- | --- |
+| Codex could not run the application | Chromium and Playwright in its container |
+| Tests that never used the application | The runner disables the browser code and requires the tests to fail |
+| Crashes reached human QA | The runner opens the application itself and rejects errors and empty pages |
+| Earlier demands were lost | All human comments go to Codex and the reviewer in every round |
+| The reviewer was blind | It receives screenshots and answers each demand. Finished needs browser proof |
+
+As a local check, the new runner checks rejected both `99c37d4` and `9fc710c` and
+accepted the chess application. No live task has used them yet, and they cannot
+prove that rules or scoring are right.
 
 An earlier chess attempt, issue #1, got stuck when Codex exited with code 1. That
 issue was deleted, so it has no public record and is not counted.

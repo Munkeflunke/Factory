@@ -22,8 +22,8 @@ flowchart LR
 
 - **GitHub** is the durable task/review record: issue spec, label state, human answer comments, and PR review.
 - **n8n** polls one repository, filters for the configured human issue author, runs the bounded refinement AI step, applies state labels, verifies the human who applied `Approved`, dispatches Basic B tasks, collects results/questions, opens PRs, and tracks merge/closure. It never approves or merges.
-- **Runner** authenticates n8n requests, admits one task, persists task/run/question/answer IDs, prepares the `issue-N` workspace, launches Codex noninteractively, enforces 30 minutes, independently runs the configured test command, pushes only the task branch using trusted credentials, and returns a durable result.
-- **Codex** receives only the specification and human answers and can change files inside its bounded task workspace. The runner strips orchestration tokens from the subprocess environment. The container runs as UID 65534 with a read-only root filesystem, a writable issue worktree, private temporary storage, a read-only socket mount and no Docker socket.
+- **Runner** authenticates n8n requests, admits one task, persists task/run/question/answer IDs, prepares the `issue-N` workspace, launches Codex noninteractively, enforces 30 minutes, independently runs the configured test command, opens browser applications in Chromium, pushes only the task branch using trusted credentials, and returns a durable result.
+- **Codex** receives the specification, human answers, all human PR feedback and any review findings, and can change files inside its bounded task workspace. The runner strips orchestration tokens from the subprocess environment. The container runs as UID 65534 with a read-only root filesystem, a writable issue worktree, private temporary storage, a read-only socket mount and no Docker socket. Chromium and Playwright let it run browser applications without internet access.
 - **Human** alone authorizes `Approved`, reviews workflow JSON before import, reviews PRs, and decides merge or close.
 
 ## Basic A and Basic B
@@ -38,7 +38,7 @@ The [combined runner](../runner/README.md#one-factory-runner) uses
 a persistent reservation before refinement. It restricts dispatch and issue
 tracking to the reserved issues. The same process checks the exact tested commit through a
 review-only endpoint. Both endpoints share the database and one coding
-worker. The `factory` command allows five issues. Corrections, retries and
+worker. The `factory` command has no issue limit. Corrections, retries and
 answers continue until the human merges or closes the issue. Each launch needs
 a new human approval. See [continuing until done](REVIEW.md#continue-until-you-are-done).
 The regular Basic B flow below describes the general protocol.
@@ -73,8 +73,11 @@ makes retries easier to reason about but a waiting question also blocks the queu
 
 The runner tests an export of tracked files in a read-only, network-disabled
 container. Existing test edits or deletions and any change under `.github/`
-trigger PR review warnings. Detection uses paths and file names. It cannot
-determine whether the tests cover the requested behavior. The Codex container uses Docker network mode `none`. Its loopback HTTP
+trigger PR review warnings. Detection uses paths and file names. For browser
+applications the runner also opens the page in Chromium and reruns the tests with
+the browser code disabled, see [the real browser check](../runner/README.md#real-browser-check).
+This exposes crashes and tests that never use the application. It cannot
+determine whether the tests cover every requested behavior. The Codex container uses Docker network mode `none`. Its loopback HTTP
 adapter relays requests through a per-run Unix socket to a separate gateway.
 The gateway only forwards the configured model to the OpenAI Responses
 endpoint and bounds request count and output tokens. It holds the model key.

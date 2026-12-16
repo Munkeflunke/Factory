@@ -16,17 +16,20 @@
 
 1. The configured human opens an issue with `Ideas`. For the first application
    task, include a behavior that can be checked in a separate process and
-   ask for runnable tests.
+   ask for runnable tests. Write every rule of a game or calculation in the issue.
 2. Compare the refinement comment with the [template](../examples/factory/specification-template.md)
    and [prompt](../examples/factory/refinement-prompt.md). At `Ready for approval`,
-   request revisions in a comment or apply `Approved` when satisfied.
+   request revisions in a comment or apply `Approved` when satisfied. Check that
+   each important rule is its own acceptance criterion. The reviewer grades that list.
 3. At `Building`, follow the selected dispatcher. For Basic A, run the agent
    manually on `issue-N`, answer questions, run tests and open the PR with
    the actual results. For Basic B, trace the runner ID on the issue.
    Answer questions on the issue and reapply `Approved` to resume. Inspect
    any `Stuck` result before deciding whether to retry.
 4. At `Your QA`, compare the PR head with the tested commit. Read the diff,
-   inspect any `Flagged` warning and try a case beyond the supplied tests.
+   inspect any `Flagged` or `Not verified in a browser` warning. Run the
+   application and try a case beyond the supplied tests, even if the AI review
+   says Finished.
    Record the outcome before deciding whether to request changes or merge.
 5. Check the final label and link the evidence in the
    [task register](EVIDENCE.md). Distinguish a closed issue from a merged PR.
