@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Timeglass</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg-1: #111a27;
+        --bg-2: #0b111a;
+        --panel: rgba(18, 27, 41, 0.76);
+        --panel-edge: rgba(187, 200, 219, 0.12);
+        --glass: rgba(240, 244, 248, 0.68);
+        --glass-deep: rgba(198, 214, 230, 0.52);
+        --sand: #d8b37a;
+        --sand-soft: #f3ddbb;
+        --sand-shadow: rgba(84, 53, 20, 0.25);
+        --text: #eef3f7;
+        --muted: #a5b3c7;
+        --accent: #93d6d5;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        min-height: 100%;
+      }
+
+      body {
+        font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at top, rgba(113, 138, 176, 0.24), transparent 45%),
+          linear-gradient(180deg, var(--bg-1), var(--bg-2));
+      }
+
+      .app {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+
+      .panel {
+        width: min(92vw, 520px);
+        border: 1px solid var(--panel-edge);
+        border-radius: 28px;
+        background: var(--panel);
+        backdrop-filter: blur(18px);
+        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.42);
+        padding: clamp(18px, 4vw, 32px);
+      }
+
+      .header {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: end;
+        margin-bottom: 18px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.5rem, 4vw, 2rem);
+        letter-spacing: 0.02em;
+        font-weight: 600;
+      }
+
+      .subtitle {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+
+      .status {
+        text-align: right;
+        color: var(--accent);
+        font-size: 0.92rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .stage {
+        position: relative;
+        display: grid;
+        place-items: center;
+        margin: 8px 0 22px;
+      }
+
+      .glass-wrap {
+        width: min(70vw, 320px);
+        aspect-ratio: 3 / 4;
+        transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1);
+        transform-style: preserve-3d;
+        filter: drop-shadow(0 20px 26px rgba(0, 0, 0, 0.22));
+      }
+
+      .glass-wrap.flip {
+        transform: rotate(180deg);
+      }
+
+      svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .outline {
+        fill: none;
+        stroke: var(--glass);
+        stroke-width: 4.5;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+
+      .brace {
+        stroke: var(--glass-deep);
+        stroke-width: 2.8;
+        stroke-linecap: round;
+      }
+
+      .sand {
+        fill: var(--sand);
+        filter: drop-shadow(0 2px 4px var(--sand-shadow));
+      }
+
+      .sand.soft {
+        fill: var(--sand-soft);
+        opacity: 0.5;
+      }
+
+      .stream {
+        opacity: 0;
+        transition: opacity 180ms linear;
+      }
+
+      .running .stream {
+        opacity: 1;
+      }
+
+      .stream-grain {
+        fill: var(--sand-soft);
+      }
+
+      .readout {
+        position: absolute;
+        inset: auto 0 12px;
+        text-align: center;
+        font-size: clamp(1.08rem, 3.4vw, 1.45rem);
+        font-variant-numeric: tabular-nums;
+        color: var(--text);
+        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.24);
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 12px;
+        align-items: end;
+      }
+
+      .field {
+        display: grid;
+        gap: 8px;
+      }
+
+      .field label {
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      input[type="number"] {
+        width: 100%;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 16px;
+        background: rgba(10, 16, 26, 0.7);
+        color: var(--text);
+        padding: 14px 16px;
+        font: inherit;
+        font-size: 1rem;
+        outline: none;
+      }
+
+      input[type="number"]:focus-visible,
+      button:focus-visible {
+        outline: 2px solid rgba(147, 214, 213, 0.9);
+        outline-offset: 2px;
+      }
+
+      button {
+        border: 0;
+        border-radius: 16px;
+        padding: 14px 18px;
+        background: linear-gradient(180deg, rgba(147, 214, 213, 0.95), rgba(102, 185, 184, 0.92));
+        color: #062021;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        min-width: 112px;
+        box-shadow: 0 12px 24px rgba(50, 111, 115, 0.24);
+      }
+
+      button.secondary {
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: none;
+      }
+
+      .hint {
+        margin: 14px 2px 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      @media (max-width: 560px) {
+        .header,
+        .controls {
+          grid-template-columns: 1fr;
+        }
+
+        .status {
+          text-align: left;
+        }
+
+        button {
+          width: 100%;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .glass-wrap,
+        .stream {
+          transition-duration: 1ms;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <section class="panel" aria-label="Timeglass timer">
+        <div class="header">
+          <div>
+            <h1>Timeglass</h1>
+            <p class="subtitle">A calm sand timer for focused work.</p>
+          </div>
+          <div class="status" id="status" aria-live="polite">Ready</div>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="glass-wrap" id="glassWrap">
+            <svg viewBox="0 0 240 360" role="img" aria-label="Animated hourglass">
+              <defs>
+                <clipPath id="topClip">
+                  <path d="M60 42H180L137 171H103Z" />
+                </clipPath>
+                <clipPath id="bottomClip">
+                  <path d="M103 189H137L180 318H60Z" />
+                </clipPath>
+              </defs>
+
+              <g>
+                <g clip-path="url(#topClip)">
+                  <path id="topSand" class="sand" d="M60 42H180V171Q120 156 60 171Z" />
+                  <path class="sand soft" d="M72 54H168V160Q120 148 72 160Z" />
+                </g>
+                <g clip-path="url(#bottomClip)">
+                  <path id="bottomSand" class="sand" d="M60 318H180V318Q120 318 60 318Z" />
+                  <path id="bottomGlow" class="sand soft" d="M72 318H168V318Q120 318 72 318Z" />
+                </g>
+                <g id="stream" class="stream" aria-hidden="true"></g>
+                <path class="outline" d="M52 26H188C194 26 198 30 198 36V69C198 88 185 108 166 132L139 166L166 228C185 252 198 272 198 291V324C198 330 194 334 188 334H52C46 334 42 330 42 324V291C42 272 55 252 74 228L101 166L74 132C55 108 42 88 42 69V36C42 30 46 26 52 26Z" />
+                <path class="brace" d="M76 58H164" />
+                <path class="brace" d="M88 302H152" />
+              </g>
+            </svg>
+          </div>
+          <div class="readout" id="readout">00:30.0</div>
+        </div>
+
+        <div class="controls">
+          <div class="field">
+            <label for="duration">Duration in seconds</label>
+            <input id="duration" name="duration" type="number" min="1" max="3600" step="1" value="30" inputmode="numeric" />
+          </div>
+          <button id="startPause" type="button">Start</button>
+          <button id="flip" type="button" class="secondary">Flip</button>
+        </div>
+
+        <p class="hint">Set a duration, start the sand, then pause, resume, or flip it back to the top.</p>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        const durationInput = document.getElementById('duration');
+        const startPauseButton = document.getElementById('startPause');
+        const flipButton = document.getElementById('flip');
+        const status = document.getElementById('status');
+        const readout = document.getElementById('readout');
+        const glassWrap = document.getElementById('glassWrap');
+        const topSand = document.getElementById('topSand');
+        const bottomSand = document.getElementById('bottomSand');
+        const bottomGlow = document.getElementById('bottomGlow');
+        const stream = document.getElementById('stream');
+
+        const streamSeeds = [
+          { x: 118, phase: 0.00, speed: 0.9, size: 2.4 },
+          { x: 121, phase: 0.12, speed: 1.1, size: 2.0 },
+          { x: 116, phase: 0.24, speed: 1.0, size: 2.2 },
+          { x: 123, phase: 0.36, speed: 0.95, size: 1.9 },
+          { x: 119, phase: 0.48, speed: 1.2, size: 2.3 },
+          { x: 122, phase: 0.60, speed: 1.05, size: 1.8 },
+          { x: 117, phase: 0.72, speed: 1.15, size: 2.1 },
+          { x: 120, phase: 0.84, speed: 0.88, size: 2.4 }
+        ];
+
+        stream.innerHTML = streamSeeds.map((grain, index) => `<circle class="stream-grain" id="grain-${index}" r="${grain.size}"></circle>`).join('');
+        const grainNodes = streamSeeds.map((_, index) => document.getElementById(`grain-${index}`));
+
+        const state = {
+          durationMs: readDurationSeconds() * 1000,
+          remainingMs: readDurationSeconds() * 1000,
+          endAt: 0,
+          running: false,
+          finished: false,
+          rafId: 0,
+        };
+
+        function readDurationSeconds() {
+          const raw = Number.parseInt(durationInput.value, 10);
+          if (!Number.isFinite(raw)) return 30;
+          return Math.max(1, Math.min(3600, raw));
+        }
+
+        function formatTime(ms) {
+          const clamped = Math.max(0, ms);
+          const totalSeconds = clamped / 1000;
+          const minutes = Math.floor(totalSeconds / 60);
+          const seconds = Math.floor(totalSeconds % 60);
+          const tenths = Math.floor((clamped % 1000) / 100);
+          return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`;
+        }
+
+        function clampDuration() {
+          const seconds = readDurationSeconds();
+          durationInput.value = String(seconds);
+          state.durationMs = seconds * 1000;
+          if (!state.running && !state.finished) {
+            state.remainingMs = state.durationMs;
+          }
+        }
+
+        function pauseRunningTimer(now = performance.now()) {
+          if (!state.running) return;
+          state.remainingMs = Math.max(0, state.endAt - now);
+          state.running = false;
+          stopLoop();
+        }
+
+        function beginTimer(reset = false) {
+          if (reset || state.finished || state.remainingMs <= 0) {
+            state.remainingMs = state.durationMs;
+          }
+          state.finished = false;
+          state.running = true;
+          state.endAt = performance.now() + state.remainingMs;
+          ensureLoop();
+          render();
+        }
+
+        function restartTimer() {
+          clampDuration();
+          state.remainingMs = state.durationMs;
+          state.finished = false;
+          state.running = true;
+          state.endAt = performance.now() + state.durationMs;
+          glassWrap.classList.add('flip');
+          window.setTimeout(() => glassWrap.classList.remove('flip'), 540);
+          ensureLoop();
+          render();
+        }
+
+        function stopLoop() {
+          if (state.rafId) {
+            cancelAnimationFrame(state.rafId);
+            state.rafId = 0;
+          }
+        }
+
+        function ensureLoop() {
+          if (!state.rafId) {
+            state.rafId = requestAnimationFrame(tick);
+          }
+        }
+
+        function tick(now) {
+          state.rafId = 0;
+          if (state.running) {
+            state.remainingMs = Math.max(0, state.endAt - now);
+            if (state.remainingMs <= 0) {
+              state.remainingMs = 0;
+              state.running = false;
+              state.finished = true;
+              render();
+              return;
+            }
+            render();
+            ensureLoop();
+            return;
+          }
+          render();
+        }
+
+        function setStatus(text) {
+          status.textContent = text;
+        }
+
+        function render() {
+          const progress = state.durationMs ? 1 - state.remainingMs / state.durationMs : 0;
+          const eased = progress * progress * (3 - 2 * progress);
+          const topCut = 171 - eased * 112;
+          const bottomRise = 318 - eased * 104;
+          const bottomArch = 20 + eased * 16;
+
+          topSand.setAttribute('d', `M60 42H180V${topCut.toFixed(2)}Q120 ${Math.max(56, topCut - 14).toFixed(2)} 60 ${topCut.toFixed(2)}Z`);
+          bottomSand.setAttribute('d', `M60 318H180V${bottomRise.toFixed(2)}Q120 ${(bottomRise - bottomArch).toFixed(2)} 60 ${bottomRise.toFixed(2)}Z`);
+          bottomGlow.setAttribute('d', `M72 318H168V${(bottomRise + 1.5).toFixed(2)}Q120 ${(bottomRise - bottomArch * 0.72).toFixed(2)} 72 ${(bottomRise + 1.5).toFixed(2)}Z`);
+
+          const flowStrength = state.running ? 1 : 0;
+          const fillText = state.finished ? 'Done — flip the glass' : state.running ? 'Running' : state.remainingMs === state.durationMs ? 'Ready' : 'Paused';
+          setStatus(fillText);
+          startPauseButton.textContent = state.finished ? 'Restart' : state.running ? 'Pause' : state.remainingMs < state.durationMs ? 'Resume' : 'Start';
+          durationInput.disabled = state.running || (!state.finished && state.remainingMs < state.durationMs);
+
+          readout.textContent = formatTime(state.remainingMs);
+          readout.style.opacity = state.finished ? '0.88' : '1';
+          glassWrap.parentElement.classList.toggle('running', state.running);
+
+          const neckY = 171;
+          const lowerY = 303;
+          const travel = lowerY - neckY;
+          streamSeeds.forEach((grain, index) => {
+            const node = grainNodes[index];
+            const cycle = ((progress * 1.2 * grain.speed) + grain.phase) % 1;
+            const active = state.running && cycle < 0.97;
+            const y = neckY + cycle * travel;
+            const sway = Math.sin((progress * 12) + grain.phase * Math.PI * 5) * 4;
+            node.setAttribute('cx', (grain.x + sway).toFixed(2));
+            node.setAttribute('cy', y.toFixed(2));
+            node.setAttribute('opacity', active ? Math.max(0, 1 - Math.abs(cycle - 0.5) * 1.6).toFixed(2) : '0');
+          });
+
+          if (state.running) {
+            stream.setAttribute('opacity', '1');
+          } else {
+            stream.setAttribute('opacity', flowStrength.toFixed(2));
+          }
+        }
+
+        durationInput.addEventListener('change', clampDuration);
+        durationInput.addEventListener('blur', clampDuration);
+
+        startPauseButton.addEventListener('click', () => {
+          clampDuration();
+          if (state.running) {
+            pauseRunningTimer();
+            render();
+            return;
+          }
+          if (state.finished) {
+            restartTimer();
+            return;
+          }
+          if (state.remainingMs <= 0) {
+            state.remainingMs = state.durationMs;
+          }
+          beginTimer(false);
+        });
+
+        flipButton.addEventListener('click', restartTimer);
+
+        clampDuration();
+        render();
+      })();
+    </script>
+  </body>
+</html>
