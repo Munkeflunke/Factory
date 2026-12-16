@@ -14,7 +14,9 @@ from unittest.mock import patch
 from runner import worker as worker_module
 from runner.service import RunnerConfig, create_server
 from runner.store import Conflict, TaskStore
-from runner.worker import TaskWorker, WorkerConfig, explain_gateway
+from runner.review import request
+from runner.models import CODING, EFFORT, REFINE, REVIEW, cost, usage
+from runner.worker import TaskWorker, WorkerConfig, explain_gateway, token_usage
 
 REPO = "Munkeflunke/Factory"
 TOKEN = "t" * 40
@@ -150,6 +152,27 @@ class LabelTests(Base):
         self.make_stuck()
         self.assertEqual(self.post("/v1/tasks", task(41, 99), "approved:41")[0], 409)  # Never refined.
 
+    def test_tokens_are_counted_and_priced(self):
+        self.assertEqual(token_usage(["requested", "usage_10_4_1_5", "http_200", "usage_20_0_0_6", "usage_x"]),
+                         [2, 30, 4, 1, 11])
+        self.assertEqual(token_usage([]), [0] * 5)
+        self.assertAlmostEqual(cost("gpt-6.2-astra", 1_000_000, 500_000, 100_000, 100_000), 8.4)
+        self.assertIsNone(cost("unpriced", 1, 0, 0, 1))
+        for model in (CODING, REVIEW, REFINE):
+            self.assertIsNotNone(cost(model, 1, 0, 0, 1))
+
+    def test_coding_and_review_reasoning(self):
+        self.assertEqual((CODING, REVIEW, REFINE), ("gpt-5.4-mini", "gpt-5.4-mini", "gpt-4.1-mini"))
+        self.assertEqual(EFFORT, "high")
+        sent = request(dict(criteria=["One"], diff=""), REVIEW)
+        self.assertEqual(sent["model"], REVIEW)
+        self.assertEqual(sent["reasoning"], {"effort": "medium"})
+        flow = json.loads((Path(__file__).parents[1] / "n8n/workflows/01-refine-issues.json").read_text(encoding="utf-8"))
+        bodies = [n["parameters"].get("jsonBody", "") for n in flow["nodes"]
+                  if "api.openai.com" in n["parameters"].get("url", "")]
+        self.assertEqual(len(bodies), 2)
+        self.assertFalse(any("reasoning:" in b for b in bodies))
+
     def test_reasons_name_the_cause(self):
         config = WorkerConfig(Path("."), Path("."), request_limit=7, max_output_tokens=2048)
         for events, text in (
@@ -220,6 +243,8 @@ class DockerTests(Base):
         self.assertEqual(result["status"], "done", result)
         self.assertEqual((result["test_exit_code"], self.pushed), (0, ["issue-2"]))
         self.assertIn("Ran 1 test", result["test_output"])
+        use = list(usage(self.store.path))
+        self.assertIn("3,000 in (1,200 cached) | 210 out | about $0.0024", use[0])
         folder = "application/issue-2-calculator"
         self.assertEqual(result["test_command"][5], folder + "/tests")
         seen = (self.root / "work" / "issue-2" / folder / "visible.txt").read_text().split()

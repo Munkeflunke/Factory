@@ -84,6 +84,12 @@ class TaskStore:
                     created_at TEXT NOT NULL,
                     trace TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS model_usage (
+                    id INTEGER PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(run_id),
+                    created_at TEXT NOT NULL, model TEXT NOT NULL, replies INTEGER NOT NULL,
+                    input_tokens INTEGER NOT NULL, cached_tokens INTEGER NOT NULL,
+                    written_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS delivery_audit (
                     run_id TEXT NOT NULL REFERENCES runs(run_id), updated_at TEXT NOT NULL,
                     outcome TEXT NOT NULL, verified_at TEXT NOT NULL,
@@ -106,6 +112,13 @@ class TaskStore:
                 );
                 """
             )
+
+    def record_usage(self, run_id: str, model: str, counts: list[int]) -> None:
+        """One row per coding launch, including launches that failed."""
+        with closing(self._connect()) as db:
+            db.execute("INSERT INTO model_usage(run_id,created_at,model,replies,input_tokens,cached_tokens,"
+                       "written_tokens,output_tokens) VALUES (?,?,?,?,?,?,?,?)", (run_id, _now(), model, *counts))
+            db.commit()
 
     def record_trace(self, run_id: str, trace: dict) -> None:
         with closing(self._connect()) as db:

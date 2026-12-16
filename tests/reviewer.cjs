@@ -4,7 +4,7 @@ const workflow = require('../n8n/workflows/basic-b/06-review-pull-requests.json'
 workflow.nodes=workflow.nodes.filter(n=>!n.type.endsWith(".stickyNote"));
 const [port, base, sha, scenario] = process.argv.slice(2);
 const env = {FACTORY_GITHUB_OWNER:'owner', FACTORY_GITHUB_REPO:'repo',
-  FACTORY_GITHUB_AUTHOR:'human', FACTORY_GITHUB_BOT:'app[bot]', FACTORY_REVIEW_MODEL:'gpt-4.1-mini'};
+  FACTORY_GITHUB_AUTHOR:'human', FACTORY_GITHUB_BOT:'app[bot]', FACTORY_REVIEW_MODEL:'gpt-5.4-mini'};
 const repo = {full_name:'owner/repo'};
 const pr = {number:8,state:'open',user:{login:'app[bot]'},body:'<!-- factory-runner-pr -->',
   base:{ref:'main',repo,sha:base},head:{ref:'issue-7',repo,sha}};

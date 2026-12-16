@@ -17,13 +17,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 from urllib.parse import urlsplit
+from . import models
 from .store import TaskStore
 from .isolation.trace_files import unpack
 from .github import building_confirmed, review_access, reviewed_feedback
 
 logger = logging.getLogger("factory.runner.worker")
 
-IMAGE = "factory-agent:0.177.4-browser"
+IMAGE = "factory-agent:0.177.4-usage"
 BROKEN = 'throw new Error("Factory disabled this application");'
 
 
@@ -148,9 +149,9 @@ class WorkerConfig:
     workspace_root: Path
     base_ref: str = "main"
     model_key: str = ""
-    model: str = "gpt-5.4-mini"
+    model: str = models.CODING
     request_limit: int = 60
-    max_output_tokens: int = 16384
+    max_output_tokens: int = 32768
     test_command: tuple[str, ...] = DEFAULT_TEST_COMMAND
     agent_timeout_seconds: int = 1800
     test_timeout_seconds: int = 600
@@ -181,6 +182,12 @@ def explain_gateway(events, config) -> str:
     if re.fullmatch(r"http_[45][0-9]{2}", last):
         cause = f"The model service refused the request (HTTP {last[5:]}{', ' + code if code else ''}). "
     return f"{cause}Model requests: {events.count('requested')}. Last gateway event: {last}."
+
+
+def token_usage(events) -> list[int]:
+    """Model replies, then input, cached, cache-write and output tokens."""
+    rows = [[int(n) for n in e.split("_")[1:]] for e in events if re.fullmatch(r"usage(_[0-9]{1,9}){4}", e)]
+    return [len(rows), *(sum(column) for column in zip(*rows))] if rows else [0] * 5
 
 
 class TaskWorker:
@@ -667,7 +674,7 @@ class TaskWorker:
             "--tmpfs=/tmp:rw,size=256m,mode=1777", "--memory=2g", "--cpus=2",
             "--pids-limit=512", "--shm-size=256m",
             "--mount", channel + ",readonly",
-            *mounts, image, "agent", self.config.model,
+            *mounts, image, "agent", self.config.model, models.EFFORT,
         ]
         prompt = self._prompt(payload, run_id)
         subprocess.run(["docker", "volume", "create", volume], env=env, check=True,
@@ -690,6 +697,7 @@ class TaskWorker:
                     events = proxy.stdout.read(65536).decode("ascii", errors="ignore").splitlines()
             subprocess.run(["docker", "volume", "rm", volume], capture_output=True,
                            timeout=15, env=env, check=True)
+        self.store.record_usage(run_id, self.config.model, token_usage(events))
         final, trace = unpack(process.output)
         self.store.record_trace(run_id, trace)
         diagnostic = explain_gateway(events, self.config)

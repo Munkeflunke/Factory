@@ -7,6 +7,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .models import CODING
+
 
 def _command(name: str, default: list[str]) -> tuple[str, ...]:
     raw = os.environ.get(name)
@@ -82,7 +84,7 @@ def load_config() -> AppConfig:
         workspace_root=workspace_root,
         base_ref=base_ref,
         model_key=os.environ.get("OPENAI_API_KEY", ""),
-        model=os.environ.get("FACTORY_AGENT_MODEL", "gpt-5.4-mini"),
+        model=os.environ.get("FACTORY_AGENT_MODEL", CODING),
         request_limit=_integer("FACTORY_MODEL_REQUEST_LIMIT", 60, 100),
         test_command=_command("FACTORY_ACCEPTANCE_COMMAND", ["python", "-m", "unittest", "discover", "-s", "application/tests", "-v"]),
         agent_timeout_seconds=_integer("FACTORY_AGENT_TIMEOUT_SECONDS", 1800, 1800),

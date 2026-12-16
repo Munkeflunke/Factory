@@ -20,7 +20,7 @@ RETRY_DELAYS = (2, 8, 20)
 class UnixHTTP(http.client.HTTPConnection):
     def connect(self):
         self.sock = socket.socket(socket.AF_UNIX)
-        self.sock.settimeout(180)
+        self.sock.settimeout(660)
         self.sock.connect(SOCKET)
 
 
@@ -42,6 +42,21 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(code, str) and re.fullmatch(r"[a-z_]{1,40}", code):
                 self.audit("code_" + code)
         except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+
+    def audit_reply(self, line):
+        """Record token counts from the final event, never its content."""
+        try:
+            response = json.loads(line[5:])["response"]
+            if response.get("status") == "incomplete":
+                self.audit("output_limit")
+            usage = response["usage"]
+            details = usage.get("input_tokens_details") or {}
+            counts = [usage["input_tokens"], details.get("cached_tokens", 0),
+                      details.get("cache_write_tokens", 0), usage["output_tokens"]]
+            if all(type(n) is int and 0 <= n < 10**9 for n in counts):
+                self.audit("usage_" + "_".join(map(str, counts)))
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             pass
 
     def do_POST(self):
@@ -66,14 +81,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.audit("tool_rejected")
                     return self.send_error(400)
                 allowed = {"input", "instructions", "tools", "tool_choice", "reasoning", "text",
-                           "include", "parallel_tool_calls", "model"}
+                           "include", "parallel_tool_calls", "model", "prompt_cache_key"}
                 body = {k:v for k,v in request.items() if k in allowed}
                 body.update(store=False, stream=True, max_output_tokens=self.server.max_output)
                 data = json.dumps(body).encode()
                 self.server.remaining -= 1
                 self.audit("requested")
                 headers["Authorization"] = "Bearer " + self.server.key
-                connect, delays = lambda: http.client.HTTPSConnection("api.openai.com", timeout=150), RETRY_DELAYS
+                connect, delays = lambda: http.client.HTTPSConnection("api.openai.com", timeout=600), RETRY_DELAYS
             else:
                 connect, delays = lambda: UnixHTTP("localhost"), ()
             conn = connect()
@@ -95,15 +110,21 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
                 left = MAX_REPLY
-                tail = b""
+                line = bytearray()
+                final = False
                 while left > 0 and (part := result.read1(min(65536, left))):
                     self.wfile.write(part)
-                    seen = tail + part
-                    if b"event: response.incomplete" in seen:
-                        self.audit("output_limit")
-                        seen = b""
-                    tail = seen[-32:]
                     left -= len(part)
+                    *ended, rest = part.split(b"\n")
+                    for piece in ended:
+                        line += piece
+                        if line.startswith(b"event:"):
+                            final = line.strip() in (b"event: response.completed", b"event: response.incomplete")
+                        elif final and line.startswith(b"data:"):
+                            self.audit_reply(line)
+                            final = False
+                        line.clear()
+                    line += rest
             finally:
                 conn.close()
         except (ValueError, AttributeError, TypeError, OSError, http.client.HTTPException):
@@ -124,7 +145,7 @@ def gateway():
         server.model = sys.argv[2]
         server.remaining = int(sys.argv[3])
         server.max_output = int(sys.argv[4])
-        server.audit_left = 10 * server.remaining + 20
+        server.audit_left = 11 * server.remaining + 20
         server.serve_forever()
 
 
@@ -146,6 +167,7 @@ def agent():
     (home / "config.toml").write_text(
         'model_provider = "factory"\n'
         'web_search = "disabled"\n'
+        f'model_reasoning_effort = "{sys.argv[3]}"\n'
         '[model_providers.factory]\n'
         'name = "Factory"\n'
         'base_url = "http://127.0.0.1:7777/v1"\n'
@@ -153,6 +175,7 @@ def agent():
         'supports_websockets = false\n'
         'request_max_retries = 0\n'
         'stream_max_retries = 0\n'
+        'stream_idle_timeout_ms = 660000\n'
     )
     with HTTPServer(("127.0.0.1", 7777), Handler) as relay:
         threading.Thread(target=relay.serve_forever, daemon=True).start()

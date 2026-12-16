@@ -33,7 +33,8 @@ class Upstream:
         count += 1
         body = json.loads(data)
         assert body["max_output_tokens"] == PLAN["max_output"]
-        usage = dict(input_tokens=1, output_tokens=1, total_tokens=2)
+        usage = dict(input_tokens=100, output_tokens=7, total_tokens=107,
+                     input_tokens_details=dict(cached_tokens=40))
         start = {"type": "response.created", "response": {"id": f"r{count}"}}
         if str(count) in PLAN.get("status", {}):
             self.reply = Reply(b'{"error":{"code":"rate_limit_exceeded","message":"private detail"}}')

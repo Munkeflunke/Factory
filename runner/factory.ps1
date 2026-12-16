@@ -12,7 +12,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $root = Join-Path $env:LOCALAPPDATA 'Factory\runner\repo-1496670785'
 $conf = Join-Path $root 'basic-b-compose.conf'
 $settings = Join-Path $repo '..\..\factory\.env'
-$image = 'factory-agent:0.177.4-browser'
+$image = 'factory-agent:0.177.4-usage'
 $temp = '/tmp/factory-update-' + [guid]::NewGuid().ToString('N')
 
 function Test-Exit([string]$What) { if ($LASTEXITCODE) { throw "$What failed" } }
@@ -41,6 +41,11 @@ for row in db.execute(sys.argv[1]):
         python -I -B $file $Query
         Test-Exit 'Reading the runner database'
     } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+}
+
+function Invoke-Models([string[]]$Arguments) {
+    Push-Location $repo
+    try { python -B -m runner.models @Arguments ; Test-Exit 'Reading the model settings' } finally { Pop-Location }
 }
 
 function Assert-Idle {
@@ -100,7 +105,8 @@ try {
 }
 
 Write-Output '4. Restarting n8n'
-$lines = @(Get-Content -LiteralPath $conf | Where-Object { $_ -notmatch '^FACTORY_BASE_BRANCH=' }) + "FACTORY_BASE_BRANCH=$BaseBranch"
+$lines = @(Get-Content -LiteralPath $conf | Where-Object { $_ -notmatch '^FACTORY_(BASE_BRANCH|REVIEW_MODEL|REFINEMENT_MODEL)=' }) +
+    "FACTORY_BASE_BRANCH=$BaseBranch" + @(Invoke-Models)
 [IO.File]::WriteAllLines($conf, [string[]]$lines)
 docker compose --project-directory $repo -f (Join-Path $repo 'docker-compose.yml') --env-file $conf up -d --no-build --force-recreate n8n
 Test-Exit 'Restarting n8n'
@@ -145,6 +151,9 @@ function Show-Status {
     Write-Output 'Latest runs (task | status | updated UTC | reason)'
     $runs = Read-Database "SELECT task_id, status, substr(updated_at,1,16), COALESCE(substr(json_extract(result,'$.reason'),1,120),'') FROM runs ORDER BY updated_at DESC LIMIT 5"
     if ($runs) { $runs | ForEach-Object { "  $_" } } else { '  none' }
+    Write-Output 'Model use per issue (estimated cost, refinement not included)'
+    $usage = Invoke-Models (Join-Path $root 'data\runner.sqlite3')
+    if ($usage) { $usage | ForEach-Object { "  $_" } } else { '  none' }
 }
 
 function Show-Logs {

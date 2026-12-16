@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from runner.models import REVIEW
 from runner.github import reviewed_feedback
 from runner.review import step
 from runner.service import RunnerConfig
@@ -49,7 +50,7 @@ class FixPassTests(unittest.TestCase):
     def prepare(self):
         diff = "diff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1 +1 @@\n-old\n+new"
         with patch("runner.review.local_diff", return_value=diff):
-            return step(self.store, self.config, "prepare", dict(pulls=[self.pull], model="gpt-4.1-mini"))
+            return step(self.store, self.config, "prepare", dict(pulls=[self.pull], model=REVIEW))
 
     def post(self, receipt=True):
         self.claim = self.prepare()["claim"]

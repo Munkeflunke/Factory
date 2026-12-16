@@ -172,7 +172,7 @@ Munkeflunke/Factory. A fresh Contents token is issued for each push.
 Set the remaining variables in the trusted process environment.
 
 ```powershell
-docker build -t factory-agent:0.177.4-browser runner/isolation
+docker build -t factory-agent:0.177.4-usage runner/isolation
 $env:FACTORY_RUNNER_TOKEN = '<random secret of at least 32 characters>'
 $env:FACTORY_GITHUB_OWNER = '<owner>'
 $env:FACTORY_GITHUB_REPO = '<repository>'
@@ -204,6 +204,30 @@ A completed claim is accepted only after the runner independently detects
 changes and runs the acceptance command. Questions and answers are stored in
 the runner's SQLite state; the configured human must re-apply `Approved` after
 an answer before dispatch resumes.
+
+## Models and cost
+
+[models.py](models.py) is the only place to change a model. `factory restart`
+applies it to the runner and n8n.
+
+| Step | Model | Thinking |
+| --- | --- | --- |
+| Refine | `gpt-4.1-mini` | None |
+| Codex | `gpt-5.4-mini` | High |
+| Review | `gpt-5.4-mini` | Medium |
+
+Reserve `gpt-6.2-sol` for manual escalation by changing CODING and restarting.
+Retries use the configured model until the operator changes it.
+
+The gateway records the token counts of every model reply, including failed
+builds. `factory status` shows them per issue with an estimated cost. The prices
+are copied from OpenAI and can go out of date. Refinement is not counted. Builds
+before 16 December 2026 have no Codex numbers.
+
+There is no spending cap. A build stops after 60 model requests or 30 minutes.
+Set a budget in the OpenAI account to limit cost. Before switching Codex to
+another model, run one small paid task: newer models can need extra programs in
+the image.
 
 ## Before a live task
 
@@ -279,6 +303,6 @@ The first-task deployment is pinned to Munkeflunke/Factory and its human
 author. Pair it with FACTORY_FIRST_TASK_ONLY=1 and the bounded n8n exports.
 Keep data/runner.sqlite3 across restarts. A single issue reservation and
 a single admitted run protect the configured scope. An interruption, failure
-or question does not grant another launch. Codex uses gpt-5.4-mini, at
-most 60 requests and 30 minutes by default. The request limit is not a spending cap.
+or question does not grant another launch. Codex uses the model in
+[models.py](#models-and-cost), at most 60 requests and 30 minutes by default. The request limit is not a spending cap.
 Only a verified issue branch can be pushed. The human reviews and merges.

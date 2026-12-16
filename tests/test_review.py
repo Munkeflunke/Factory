@@ -1,3 +1,4 @@
+import json
 import hashlib
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
+from runner.models import REVIEW
 from runner.review import browser_verified, changed_lines, evidence, render, request, required_criteria, step, verdict
 from runner.service import RunnerConfig, create_server
 from runner.store import TaskStore
@@ -118,7 +120,7 @@ class AdvisoryTests(unittest.TestCase):
     def test_reviewer_sees_screenshots_and_answers_every_comment(self):
         feedback = [dict(id="C1", path=None, body="Three balls", earlier=True), dict(id="C2", path=None, body="Centre the pins", earlier=False)]
         data = {**evidence(self.spec, "diff --git a/a.js b/a.js", self.result, []), "human_feedback": feedback}
-        sent = request(data, "gpt-4.1-mini", [dict(name="desktop after loading", jpeg="QUJD")])
+        sent = request(data, REVIEW, [dict(name="desktop after loading", jpeg="QUJD")])
         content = sent["input"][0]["content"]
         self.assertEqual([c["type"] for c in content], ["input_text", "input_text", "input_image"])
         self.assertEqual(content[2]["image_url"], "data:image/jpeg;base64,QUJD")
@@ -151,7 +153,7 @@ class AdvisoryTests(unittest.TestCase):
     def test_concurrent_polls_claim_once(self):
         self.setup_runner()
         pull = dict(pr=8, issue=7, base=self.base, sha=self.sha)
-        body = dict(pulls=[pull], model="gpt-4.1-mini")
+        body = dict(pulls=[pull], model=REVIEW)
 
         def prepare(_):
             return step(self.store, self.config, "prepare", body)
@@ -207,7 +209,7 @@ class AdvisoryTests(unittest.TestCase):
     def test_limit_survives_new_head_and_restart(self):
         self.setup_runner()
         pull = dict(pr=8, issue=7, base=self.base, sha=self.sha)
-        body = dict(pulls=[pull], model="gpt-4.1-mini")
+        body = dict(pulls=[pull], model=REVIEW)
         config = replace(self.config, review_only=True, review_limit=0)
         self.assertTrue(step(self.store, config, "prepare", body)["limit_reached"])
         config = replace(config, review_limit=1)
@@ -225,7 +227,7 @@ class AdvisoryTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .03}, daemon=True).start()
         for path in ("/v1/tasks", "/v1/results/ack", "/v1/tasks/123/resume", "/v1/reviews/prepare"):
             with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as client:
-                client.request("POST", path, body='{"pulls":[],"model":"gpt-4.1-mini"}',
+                client.request("POST", path, body=json.dumps(dict(pulls=[], model=REVIEW)),
                                headers={"Authorization": "Bearer " + self.token})
                 self.assertEqual(client.getresponse().status, 200 if path.endswith("prepare") else 403)
 
@@ -248,6 +250,6 @@ class AdvisoryTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .03}, daemon=True).start()
         for token in ("", "wrong", digest, self.token):
             with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as client:
-                client.request("POST", "/v1/reviews/prepare", body='{"pulls":[],"model":"gpt-4.1-mini"}',
+                client.request("POST", "/v1/reviews/prepare", body=json.dumps(dict(pulls=[], model=REVIEW)),
                                headers={"Authorization": "Bearer " + token})
                 self.assertEqual(client.getresponse().status, 200 if token == self.token else 401)

@@ -8,13 +8,13 @@ import logging
 import re
 from pathlib import Path
 
+from .models import CODING, REFINE, REVIEW
 from .service import RunnerConfig, create_server
 from .store import TaskStore
 from .worker import TaskWorker, WorkerConfig
 
 REPOSITORY = "Munkeflunke/Factory"
 AUTHOR = "Munkeflunke"
-MODEL = "gpt-5.4-mini"
 
 
 def model_key(settings):
@@ -29,7 +29,7 @@ def model_key(settings):
 
 
 def check_models(key):
-    for model in (MODEL, "gpt-4.1-mini"):
+    for model in sorted({CODING, REVIEW, REFINE}):
         connection = HTTPSConnection("api.openai.com", timeout=15)
         try:
             connection.request("GET", "/v1/models/" + model, headers={"Authorization": "Bearer " + key})
@@ -106,8 +106,8 @@ def main(argv=None, *, unified=False):
                         help="Existing GitHub branch that issue branches start from and PRs target")
     parser.add_argument("--request-limit", type=int, default=60, choices=range(1, 101), metavar="1-100",
                         help="Model requests allowed in one coding launch")
-    parser.add_argument("--max-output-tokens", type=int, default=16384, choices=range(1024, 32769),
-                        metavar="1024-32768", help="Output tokens allowed in one model reply")
+    parser.add_argument("--max-output-tokens", type=int, default=32768, choices=range(1024, 65537),
+                        metavar="1024-65536", help="Output tokens allowed in one model reply")
     if unified:
         parser.add_argument("--issue-limit", type=int, default=1, choices=range(1, 6))
         parser.add_argument("--launch-limit", type=int, default=1, choices=range(1, 6),
@@ -136,7 +136,7 @@ def main(argv=None, *, unified=False):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     store = TaskStore(root / "data" / "runner.sqlite3")
     worker = TaskWorker(store, WorkerConfig(repository_path=root / "checkout", workspace_root=root / "workspaces",
-                                           data_path=root / "data", repository=REPOSITORY, model=MODEL,
+                                           data_path=root / "data", repository=REPOSITORY, model=CODING,
                                            base_ref="refs/remotes/origin/" + args.base_branch, require_building=True,
                                            factory_issues=tuple(args.factory_issue),
                                            model_key=key, request_limit=args.request_limit,

@@ -49,6 +49,7 @@ Changes made after #4, 16 December 2026:
 | Tests that never used the application | The runner disables the browser code and requires the tests to fail |
 | Crashes reached human QA | The runner opens the application itself and rejects errors and empty pages |
 | Earlier demands were lost | All human comments go to Codex and the reviewer in every round |
+| Coding and review settings | Both use `gpt-5.4-mini` with high reasoning for coding and medium for review. The runner records token use |
 | The reviewer was blind | It receives screenshots and answers each demand. Finished needs browser proof |
 
 As a local check, the new runner checks rejected both `99c37d4` and `9fc710c` and

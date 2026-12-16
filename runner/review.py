@@ -8,6 +8,7 @@ import uuid
 from contextlib import closing
 from pathlib import Path
 
+from .models import REVIEW, REVIEW_EFFORT
 from .worker import run_bounded, _safe_environment
 
 RULES = (
@@ -232,7 +233,7 @@ def request(data, model, screenshots=()):
                         dict(type="input_image", detail="high", image_url="data:image/jpeg;base64," + shot["jpeg"])]
         text = [dict(role="user", content=content)]
     return dict(model=model, store=False, max_output_tokens=10000, instructions=RULES,
-                input=text,
+                input=text, reasoning={"effort": REVIEW_EFFORT},
                 text={"format": dict(type="json_schema", name="factory_review", strict=True, schema=schema)})
 
 
@@ -357,7 +358,7 @@ def prepare(db, store, config, body):
     if (not isinstance(pulls, list) or len(pulls) > 100 or not isinstance(model, str)
             or not re.fullmatch("[a-z0-9.-]{1,80}", model)):
         raise ValueError("Invalid review request")
-    if config.review_only and model != "gpt-4.1-mini":
+    if config.review_only and model != REVIEW:
         raise ValueError("Model is outside the configured review scope")
     repository = config.repository.casefold()
     skipped = []

@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from pathlib import Path
 from .github import failure_delivery, reviewed_feedback
+from .models import REFINE
 from .review import step
 from urllib.parse import parse_qs, urlsplit
 
@@ -231,7 +232,7 @@ def create_server(
                     number = body.get("number")
                     if (type(number) is not int or not 1 <= number <= 2**53 - 1
                             or body.get("repository") != config.repository or body.get("author") != config.author
-                            or body.get("model") != "gpt-4.1-mini"):
+                            or body.get("model") != REFINE):
                         raise ValidationError("Invalid refinement scope")
                     self._send(200, {"reserved": store.reserve_first_issue(config.repository, number, config.issue_limit)})
                     return

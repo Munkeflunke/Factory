@@ -11,6 +11,7 @@ import threading
 import unittest
 from unittest.mock import Mock
 
+from runner.models import REFINE, REVIEW
 from runner.first_task import AUTHOR, REPOSITORY, factory_servers, serve
 from runner.store import TaskStore
 
@@ -48,8 +49,8 @@ class UnifiedRunnerTests(unittest.TestCase):
             thread.start()
             try:
                 self.worker.start.assert_called_once_with()
-                data = dict(number=4, author=AUTHOR, repository=REPOSITORY, model="gpt-4.1-mini")
-                review = dict(pulls=[], model="gpt-4.1-mini")
+                data = dict(number=4, author=AUTHOR, repository=REPOSITORY, model=REFINE)
+                review = dict(pulls=[], model=REVIEW)
                 self.assertEqual(self.call(builds, self.review, "active")[0], 401)
                 self.assertEqual(self.call(reviews, self.build, "reviews/prepare", review)[0], 401)
                 self.assertEqual(self.call(reviews, self.review, "tasks", data)[0], 403)

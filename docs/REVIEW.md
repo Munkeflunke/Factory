@@ -151,7 +151,8 @@ SHA-256 hex digest in review06.sha256 under the private runner root.
 The digest covers the token alone without a prefix or newline. Protect
 the verifier from modification. Never commit the private runner root.
 
-Set FACTORY_REVIEW_MODEL to gpt-4.1-mini. The empty default stops polling.
+Set FACTORY_REVIEW_MODEL to the REVIEW model in runner/models.py. `factory restart`
+does this. The empty default stops polling.
 For one authorized review, pass `--review-limit 1` to the combined runner.
 The private root contains checkout/, data/runner.sqlite3 and both verifiers.
 
