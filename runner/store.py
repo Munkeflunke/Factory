@@ -116,6 +116,25 @@ class TaskStore:
                        "(SELECT id FROM file_traces ORDER BY id DESC LIMIT 200)")
             db.commit()
 
+    def save_screenshots(self, commit: str, screenshots: list) -> None:
+        """Keep the runner's own browser evidence beside the database, never in an API result."""
+        folder = self.path.parent / "screenshots"
+        folder.mkdir(exist_ok=True)
+        (folder / f"{commit}.json").write_text(json.dumps(screenshots), encoding="utf-8")
+
+    def screenshots(self, commit: str) -> list:
+        try:
+            return json.loads((self.path.parent / "screenshots" / f"{commit}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+
+    def last_failure(self, run_id: str) -> str:
+        """The reason the previous attempt of this run was rejected, or an empty string."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT result FROM retry_history WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                             (run_id,)).fetchone()
+            return str(json.loads(row["result"]).get("reason", ""))[:2000] if row and row["result"] else ""
+
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=30, isolation_level=None)
         db.row_factory = sqlite3.Row

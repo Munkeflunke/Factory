@@ -24,8 +24,9 @@ Flagged warnings. Only a human decides how to act on a review.
    requires new runner evidence. A base-only change does not cause a second
    paid call for the same head.
 4. One [Responses request](https://developers.openai.com/api/docs/guides/structured-outputs/)
-   uses a strict schema, no tools, storage disabled and at most 5,000 output
-   tokens. The model sees diff context only for changed files. Supplied
+   uses a strict schema, no tools, storage disabled and at most 10,000 output
+   tokens. It includes the screenshots and errors from the runner's
+   [real browser check](../runner/README.md#real-browser-check). The model sees diff context only for changed files. Supplied
    paths do not establish which lines it used. It must distinguish unknown
    evidence from defects and address each acceptance checkbox in order.
 5. The runner pairs each row with its original acceptance criterion. It
@@ -50,16 +51,19 @@ The comment opens with one verdict: **Finished**, **Needs another run** or
 **Check by hand**. The runner derives it from the validated rows, so the model
 never states it. Checked criteria are required and unchecked ones optional.
 With no box checked, all are required. A required defect, an unresolved earlier
-finding or a high or medium finding means another run. A required criterion the
-review cannot confirm means check by hand. The verdict starts nothing. The human
+finding, an unmet demand from your comments or a high or medium finding means
+another run. A required criterion or demand the review cannot confirm means check
+by hand. So does a result without proof from a real browser. The verdict starts nothing. The human
 decides whether to merge or approve another run.
 
 ## Continue until you are done
 
 `factory start` uses `--until-done`: an issue has no round limit. Each round
 needs your comment on the PR and then a new Approved label. You end it by
-merging the PR or closing the issue. Codex and the reviewer receive only
-comments added since the version under review was approved. If a correction
+merging the PR or closing the issue. Codex and the reviewer receive all your
+comments on the PR, and those on the issue after the first approval. Older ones
+are marked earlier and still apply. A newer comment wins. Above 40,000 characters
+the runner refuses the round instead of dropping a requirement. If a correction
 gets stuck, add more explanation and apply Approved again. Codex continues from
 its unpublished work. Every round is a paid build and a paid review.
 

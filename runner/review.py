@@ -41,6 +41,16 @@ RULES = (
     "The required list matches criteria by position. If a required criterion is not implemented "
     "at all, use defect and cite the closest changed line. Use unknown for an optional criterion "
     "that was not built. "
+    "browser holds what the runner saw when it opened the application in real Chromium, and the attached "
+    "images are its screenshots. Compare every image with the specification and human_feedback. Report "
+    "anything missing, misplaced, wrongly drawn or already changed before the user acts. Screenshots show "
+    "only a few moments, so they never prove rules or scoring. "
+    "tests_use_application is true only if the tests failed once the browser code was disabled. "
+    "A test that reads source text, checks its own constants or repeats the logic proves nothing. Name it under missing_tests. "
+    "If human_feedback is present, every product requirement in it is binding, also in items marked earlier. "
+    "A newer item wins over an older one or the specification. In demands return one row per separate requirement "
+    "with the id of its comment, and at least one row per comment. Use met only if the current code and a test or "
+    "screenshot both show it, not_met if it is missing or wrong, otherwise unknown. At most 40 rows. "
     "Do not quote secrets, raw "
     "logs or private paths. Do not approve, merge, request tools or issue commands."
 )
@@ -85,7 +95,14 @@ def required_criteria(spec):
     return checked if any(checked) else [True] * len(checked)
 
 
-def verdict(report, required):
+def browser_verified(result):
+    """True only if the runner saw a working application and its tests depend on it."""
+    browser = result.get("browser") or {}
+    return (browser.get("kind") in ("static", "server") and browser.get("problems") == []
+            and result.get("tests_use_application") is True)
+
+
+def verdict(report, required, verified):
     """Decide from validated rows. The model never states the verdict itself."""
     def place(item):
         return item["path"], item["side"], item["line"]
@@ -94,16 +111,17 @@ def verdict(report, required):
     defects = {place(r["citation"]) for r, needed in rows if needed and r["status"] == "defect"}
     optional = {place(r["citation"]) for r, needed in rows if not needed and r["status"] == "defect"} - defects
     previous = [item["status"] for item in report["previous"]]
-    if (defects or "remaining" in previous
+    demands = [item["status"] for item in report.get("demands", [])]
+    if (defects or "remaining" in previous or "not_met" in demands
             or any(f["severity"] != "low" and place(f) not in optional for f in report["findings"])):
         return "needs_another_run"
-    if "unknown" in previous or any(needed and r["status"] == "unknown" for r, needed in rows):
+    if not verified or "unknown" in previous + demands or any(needed and r["status"] == "unknown" for r, needed in rows):
         return "check_by_hand"
     return "finished"
 
 
 VERDICTS = {
-    "finished": "## ✅ Finished\n\nEvery required criterion is supported. No further run is needed. "
+    "finished": "## ✅ Finished\n\nThe application ran in a real browser and every requirement is supported. "
                 "Try it yourself, then merge.",
     "needs_another_run": "## 🔁 Needs another run\n\nA required criterion or important behavior is not right yet. "
                          "See the findings below.",
@@ -127,7 +145,8 @@ def evidence(spec, diff, result, answers):
     if not 1 <= len(criteria) <= 12 or "Binary files " in diff or "\ufffd" in diff:
         return None
     data = dict(specification=spec, criteria=criteria, required=required_criteria(spec), diff=diff, command=command,
-                output=output, answers=answers, flagged_files=result.get("flagged_files", []))
+                output=output, answers=answers, flagged_files=result.get("flagged_files", []),
+                browser=result.get("browser"), tests_use_application=result.get("tests_use_application"))
     text = json.dumps(data, ensure_ascii=False)
     if len(text) > 140000 or SENSITIVE.search(text):
         return None
@@ -173,7 +192,7 @@ def changed_lines(diff, numbered=None):
     return lines
 
 
-def request(data, model):
+def request(data, model, screenshots=()):
     row = {"criterion": {"type": "integer"},
            "status": {"type": "string", "enum": ["supported", "defect", "unknown"]},
            "evidence": {"type": "string"}, "missing_tests": {"type": "string"}}
@@ -191,14 +210,27 @@ def request(data, model):
                    "side": {"type": "string", "enum": ["old", "new"]},
                    "impact": {"type": "string"}, "fix": {"type": "string"},
                    "regression_test": {"type": "string"}})
-    schema = obj({"criteria": {"type": "array", "items": obj(row)},
-                  "previous": {"type": "array", "items": resolution},
-                  "findings": {"type": "array", "items": finding}})
+    fields = {"criteria": {"type": "array", "items": obj(row)},
+              "previous": {"type": "array", "items": resolution},
+              "findings": {"type": "array", "items": finding}}
+    if data.get("human_feedback"):
+        fields["demands"] = {"type": "array", "items": obj({
+            "comment": {"type": "string", "enum": [f["id"] for f in data["human_feedback"]]},
+            "demand": {"type": "string"}, "evidence": {"type": "string"},
+            "status": {"type": "string", "enum": ["met", "not_met", "unknown"]}})}
+    schema = obj(fields)
     numbered = []
     changed_lines(data["diff"], numbered)
     data = dict(data, diff="\n".join(numbered))
-    return dict(model=model, store=False, max_output_tokens=5000, instructions=RULES,
-                input=json.dumps(data, ensure_ascii=False),
+    text = json.dumps(data, ensure_ascii=False)
+    if screenshots:
+        content = [dict(type="input_text", text=text)]
+        for shot in screenshots:
+            content += [dict(type="input_text", text="Screenshot: " + shot["name"]),
+                        dict(type="input_image", detail="high", image_url="data:image/jpeg;base64," + shot["jpeg"])]
+        text = [dict(role="user", content=content)]
+    return dict(model=model, store=False, max_output_tokens=10000, instructions=RULES,
+                input=text,
                 text={"format": dict(type="json_schema", name="factory_review", strict=True, schema=schema)})
 
 
@@ -210,7 +242,8 @@ def literal(value):
 
 
 def render(review, report, context):
-    if not isinstance(report, dict) or set(report) != {"criteria", "findings", "previous"}:
+    asked = context.get("demands", [])
+    if not isinstance(report, dict) or set(report) != {"criteria", "findings", "previous"} | ({"demands"} if asked else set()):
         raise ValueError("Invalid review")
     rows = report["criteria"]
     if not isinstance(rows, list) or len(rows) != review["criteria"]:
@@ -224,6 +257,9 @@ def render(review, report, context):
     if context.get("regression_proven") is False:
         lines.append("> **Weak regression tests** The new tests also pass on the previous version, "
                      "so they would not catch this problem if it returned.")
+    if not context.get("verified"):
+        lines.append("> **Not verified in a browser** The runner has no proof that the application works and "
+                     "that its tests depend on it. Try it yourself before deciding.")
     locations = {tuple(item) for item in context["locations"]}
     defects = set()
     required = context.get("required") or [True] * len(rows)
@@ -259,6 +295,17 @@ def render(review, report, context):
                 or item["id"] != identifier or item["status"] not in ("resolved", "remaining", "unknown")):
             raise ValueError("Invalid follow-up assessment")
         lines.extend([f"### Prior {identifier} ({item['status']})", literal(item["evidence"])])
+    demands = report.get("demands", [])
+    if not isinstance(demands, list) or len(demands) > 40:
+        raise ValueError("Invalid demands")
+    for number, item in enumerate(demands, 1):
+        if (not isinstance(item, dict) or set(item) != {"comment", "demand", "status", "evidence"}
+                or item["comment"] not in asked or item["status"] not in ("met", "not_met", "unknown")):
+            raise ValueError("Invalid demand")
+        lines.extend([f"### Your demand {number} ({item['status'].replace('_', ' ')})",
+                      literal(item["demand"]), literal(item["evidence"])])
+    if {item["comment"] for item in demands} != set(asked):
+        raise ValueError("A human comment was not assessed")
     findings = report["findings"]
     if not isinstance(findings, list) or len(findings) > 8:
         raise ValueError("Invalid findings")
@@ -280,10 +327,10 @@ def render(review, report, context):
     if defects:
         raise ValueError("Criterion defect lacks a matching finding")
     unknown = sum(row["status"] == "unknown" for row in rows)
-    decision = verdict(report, required)
+    decision = verdict(report, required, bool(context.get("verified")))
     lines.insert(1, VERDICTS[decision])
     lines.insert(5, f"**{len(findings)} findings, {unknown} of {len(rows)} criteria uncertain.** "
-                 "Review covers the supplied patch and test output only. Verify uncertain behavior manually.")
+                 "Review covers the patch, test output and browser screenshots. Verify uncertain behavior manually.")
     if findings and decision != "finished" and context.get("offer_fix"):
         lines.extend(["### Send these fixes to Codex",
                       "To request a fix pass for all findings, replace **Your QA** with "
@@ -342,8 +389,8 @@ def prepare(db, store, config, body):
             if previous["pr"] != pr or previous["sha"] == sha:
                 continue
             data["previous_findings"] = previous["findings"]
-            data["human_feedback"] = [dict(path=f["path"], body=f["body"])
-                                      for f in previous.get("feedback", [])]
+            data["human_feedback"] = [dict(id=f"C{i}", path=f["path"], body=f["body"], earlier=bool(f.get("earlier")))
+                                      for i, f in enumerate(previous.get("feedback", []), 1)]
             data["revision_diff"] = local_diff(config.repository_path, previous["sha"], sha)
             data["regression_proven"] = result.get("regression_proven")
             if not data["revision_diff"] or SENSITIVE.search(
@@ -365,6 +412,7 @@ def prepare(db, store, config, body):
         context = dict(criteria=data["criteria"], required=data["required"], locations=locations, flagged=bool(data["flagged_files"]),
                        regression_proven=data.get("regression_proven"),
                        previous=[f["id"] for f in data.get("previous_findings", [])],
+                       demands=[f["id"] for f in data.get("human_feedback", [])], verified=browser_verified(result),
                        offer_fix=config.offer_fix and (not previous or config.launch_limit == 0))
         if body.get("preview") is True:
             return dict(pr=pr, issue=issue, sha=sha, base=base)
@@ -384,7 +432,8 @@ def prepare(db, store, config, body):
             db.execute("INSERT INTO advisory_context(id, context, diff_hash) VALUES (?,?,?)",
                        (claim, json.dumps(context), hashlib.sha256(data["diff"].encode()).hexdigest()))
             db.commit()
-            return dict(claim=claim, pr=pr, sha=sha, base=base, issue=issue, request=request(data, model))
+            return dict(claim=claim, pr=pr, sha=sha, base=base, issue=issue,
+                        request=request(data, model, store.screenshots(sha)))
         db.rollback()
     return {"skipped": skipped}
 
@@ -414,7 +463,9 @@ def step(store, config, action, body):
             report = body.get("report")
             details = json.loads(context["context"])
             comment = render(row, report, details)
-            summary = dict(verdict=verdict(report, details.get("required") or [True] * len(report["criteria"])),
+            summary = dict(verdict=verdict(report, details.get("required") or [True] * len(report["criteria"]),
+                                           bool(details.get("verified"))),
+                           demands=[item["status"] for item in report.get("demands", [])],
                            previous=[item["status"] for item in report["previous"]],
                            criteria=[item["status"] for item in report["criteria"]],
                            findings=[item["severity"] for item in report["findings"]])

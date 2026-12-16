@@ -143,9 +143,10 @@ def building_confirmed(payload, token):
 
 
 def reviewed_feedback(payload, head, *, human_request=False, base="main", after=None):
-    """Include only feedback visible when the human approved this branch.
+    """Return every human comment visible when the human approved this branch, oldest first.
 
-    Comments from before the approval named by after were handled by the version under review.
+    Comments from before the approval named by after were already sent once. They are marked
+    earlier and still apply. Issue comments count once the first build has been approved.
     """
     repository = payload["repository"]
     author = payload["issue_author"]
@@ -180,16 +181,18 @@ def reviewed_feedback(payload, head, *, human_request=False, base="main", after=
                        "state": "open", "base": base})
     pulls = list(pages("pulls?" + query, repository, token))
     fix = payload.get("review_fix")
+    first = datetime.fromisoformat(history[approvals[0]]["created_at"])
+    discussion = [c for c in pages(f"issues/{number}/comments", repository, token)
+                  if datetime.fromisoformat(c["created_at"]) > first]
     if not pulls:
         if fix or human_request:
             raise RuntimeError("The reviewed PR is no longer open")
-        return []
+        return _human_comments([discussion], author, approved, handled)
     if len(pulls) != 1 or pulls[0]["head"]["repo"]["full_name"] != repository:
         raise RuntimeError("Expected one matching pull request")
     pr = pulls[0]
     if pr["head"]["sha"] != head:
         raise RuntimeError("Update the local issue branch to the reviewed PR head before retrying")
-    feedback = []
     pr_id = pr["number"]
     if human_request:
         if (pr.get("user", {}).get("login") != "munkeflunke-factory-agent[bot]"
@@ -209,20 +212,32 @@ def reviewed_feedback(payload, head, *, human_request=False, base="main", after=
         posted = datetime.fromisoformat(comment["created_at"])
         if posted >= approved or datetime.fromisoformat(comment["updated_at"]) > approved:
             raise RuntimeError("A fresh human approval after this review is required")
-    for items in (comments, pages(f"pulls/{pr_id}/comments", repository, token), pages(f"pulls/{pr_id}/reviews", repository, token)):
+    feedback = _human_comments((comments, pages(f"pulls/{pr_id}/comments", repository, token),
+                                pages(f"pulls/{pr_id}/reviews", repository, token), discussion),
+                               author, approved, handled)
+    if (not fix or fix.get("human")) and all(c.get("earlier") for c in feedback):
+        raise RuntimeError("Review feedback is missing")
+    if human_request:
+        return dict(fix, feedback=feedback)
+    return feedback
+
+
+def _human_comments(sources, author, approved, handled):
+    feedback = []
+    for items in sources:
         for item in items:
             stamp = item.get("updated_at") or item.get("submitted_at") or item.get("created_at")
             body = (item.get("body") or "").strip()
             if (not body or body.startswith(("**Flagged**", "<!-- factory-"))
                     or (item.get("user") or {}).get("login") != author
                     or not stamp or datetime.fromisoformat(stamp) > approved
-                    or (handled and datetime.fromisoformat(stamp) <= handled)
                     or item.get("state") in {"DISMISSED", "PENDING"}):
                 continue
-            feedback.append({"comment": item["html_url"], "time": stamp,
-                             "path": item.get("path"), "body": body})
-    if ((not fix or fix.get("human")) and not feedback) or sum(len(c["body"]) for c in feedback) > 16000:
-        raise RuntimeError("Review feedback is missing or exceeds 16000 characters")
-    if human_request:
-        return dict(fix, feedback=sorted(feedback, key=lambda x: x["time"]))
+            entry = {"comment": item["html_url"], "time": stamp, "path": item.get("path"), "body": body}
+            if handled and datetime.fromisoformat(stamp) <= handled:
+                entry["earlier"] = True
+            feedback.append(entry)
+    # Refuse instead of dropping a requirement silently.
+    if sum(len(c["body"]) for c in feedback) > 40000:
+        raise RuntimeError("Review feedback exceeds 40000 characters")
     return sorted(feedback, key=lambda x: x["time"])

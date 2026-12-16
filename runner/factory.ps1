@@ -13,7 +13,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $root = Join-Path $env:LOCALAPPDATA 'Factory\runner\repo-1496670785'
 $conf = Join-Path $root 'basic-b-compose.conf'
 $settings = Join-Path $repo '..\..\factory\.env'
-$image = 'factory-agent:0.177.4-limits'
+$image = 'factory-agent:0.177.4-browser'
 $temp = '/tmp/factory-update-' + [guid]::NewGuid().ToString('N')
 
 function Test-Exit([string]$What) { if ($LASTEXITCODE) { throw "$What failed" } }
@@ -33,13 +33,13 @@ function Read-Database([string]$Query) {
 import os, pathlib, sqlite3, sys
 p = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Factory/runner/repo-1496670785/data/runner.sqlite3"
 db = sqlite3.connect(p.as_uri() + "?mode=ro", uri=True)
-for row in db.execute(sys.stdin.readline()):
+for row in db.execute(sys.argv[1]):
     print(*row, sep=" | ")
 '@
     $file = Join-Path $env:TEMP ('factory-' + [guid]::NewGuid().ToString('N') + '.py')
     try {
         [IO.File]::WriteAllText($file, $code)
-        $Query | python -I -B $file
+        python -I -B $file $Query
         Test-Exit 'Reading the runner database'
     } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
 }

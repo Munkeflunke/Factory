@@ -12,7 +12,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from runner.review import changed_lines, evidence, render, required_criteria, step, verdict
+from runner.review import browser_verified, changed_lines, evidence, render, request, required_criteria, step, verdict
 from runner.service import RunnerConfig, create_server
 from runner.store import TaskStore
 
@@ -88,11 +88,12 @@ class AdvisoryTests(unittest.TestCase):
         self.assertEqual(required_criteria(spec.replace("[x]", "[ ]")), [True, True])
         spot = dict(path="a.py", side="new", line=1)
 
-        def decide(first, second, severities=(), previous=()):
+        def decide(first, second, severities=(), previous=(), demands=(), verified=True):
             rows = [dict(status=s, citation=None if s == "unknown" else dict(spot, line=n))
                     for n, s in enumerate((first, second), 1)]
             return verdict(dict(criteria=rows, previous=[dict(status=s) for s in previous],
-                                findings=[dict(spot, line=n, severity=s) for n, s in severities]), [True, False])
+                                demands=[dict(status=s) for s in demands],
+                                findings=[dict(spot, line=n, severity=s) for n, s in severities]), [True, False], verified)
 
         self.assertEqual(decide("supported", "unknown"), "finished")
         self.assertEqual(decide("supported", "supported", [(9, "low")]), "finished")
@@ -101,6 +102,40 @@ class AdvisoryTests(unittest.TestCase):
         self.assertEqual(decide("defect", "supported", [(1, "low")]), "needs_another_run")
         self.assertEqual(decide("supported", "supported", [(9, "medium")]), "needs_another_run")
         self.assertEqual(decide("supported", "supported", previous=["remaining"]), "needs_another_run")
+        self.assertEqual(decide("supported", "supported", demands=["met"]), "finished")
+        self.assertEqual(decide("supported", "supported", demands=["met", "unknown"]), "check_by_hand")
+        self.assertEqual(decide("supported", "supported", demands=["met", "not_met"]), "needs_another_run")
+        self.assertEqual(decide("supported", "supported", verified=False), "check_by_hand")
+
+    def test_finished_requires_browser_evidence(self):
+        good = dict(browser=dict(kind="static", problems=[]), tests_use_application=True)
+        self.assertTrue(browser_verified(good))
+        for change in (dict(browser=None), dict(browser=dict(kind="none", problems=[])),
+                       dict(browser=dict(kind="static", problems=["crash"])),
+                       dict(tests_use_application=False), dict(tests_use_application=None)):
+            self.assertFalse(browser_verified({**good, **change}))
+
+    def test_reviewer_sees_screenshots_and_answers_every_comment(self):
+        feedback = [dict(id="C1", path=None, body="Three balls", earlier=True), dict(id="C2", path=None, body="Centre the pins", earlier=False)]
+        data = {**evidence(self.spec, "diff --git a/a.js b/a.js", self.result, []), "human_feedback": feedback}
+        sent = request(data, "gpt-4.1-mini", [dict(name="desktop after loading", jpeg="QUJD")])
+        content = sent["input"][0]["content"]
+        self.assertEqual([c["type"] for c in content], ["input_text", "input_text", "input_image"])
+        self.assertEqual(content[2]["image_url"], "data:image/jpeg;base64,QUJD")
+        self.assertIn("demands", sent["text"]["format"]["schema"]["required"])
+        claim = dict(criteria=1, sha="a" * 40, issue=7)
+        context = dict(criteria=["Read"], flagged=False, locations=[("a.js", "new", 8)], verified=True, demands=["C1", "C2"])
+        row = dict(criterion=1, status="supported", citation=dict(path="a.js", side="new", line=8), evidence="proof", missing_tests="None")
+        answers = [dict(comment=c, demand="Demand", status="met", evidence="Seen") for c in ("C1", "C2")]
+        report = dict(criteria=[row], previous=[], findings=[], demands=answers)
+        self.assertIn("Finished", render(claim, report, context))
+        answers[1]["status"] = "not_met"
+        text = render(claim, report, context)
+        self.assertIn("Needs another run", text)
+        self.assertIn("Your demand 2 (not met)", text)
+        for demands in ([], answers[:1], [dict(answers[0], comment="C9")]):
+            with self.assertRaises(ValueError):
+                render(claim, dict(report, demands=demands), context)
 
     def test_stale_refused_and_closed_no_automatic_retry(self):
         self.setup_runner()
@@ -162,7 +197,9 @@ class AdvisoryTests(unittest.TestCase):
         self.assertIn("HIGH", text)
         self.assertIn("Needs another run", text)
         good = dict(row, status="supported")
-        self.assertIn("Finished", render(claim, dict(criteria=[good], previous=[], findings=[]), context))
+        passed = dict(criteria=[good], previous=[], findings=[])
+        self.assertIn("Not verified in a browser", render(claim, passed, context))
+        self.assertIn("Finished", render(claim, passed, dict(context, verified=True)))
         for override in (dict(line=7), dict(path="other.py"), dict(severity="approve"), dict(fix="@root <!--")):
             with self.assertRaises(ValueError):
                 render(claim, dict(criteria=[row], previous=[], findings=[{**finding, **override}]), context)

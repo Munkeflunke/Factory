@@ -169,7 +169,7 @@ Munkeflunke/Factory. A fresh Contents token is issued for each push.
 Set the remaining variables in the trusted process environment.
 
 ```powershell
-docker build -t factory-agent:0.177.4-limits runner/isolation
+docker build -t factory-agent:0.177.4-browser runner/isolation
 $env:FACTORY_RUNNER_TOKEN = '<random secret of at least 32 characters>'
 $env:FACTORY_GITHUB_OWNER = '<owner>'
 $env:FACTORY_GITHUB_REPO = '<repository>'
@@ -183,8 +183,8 @@ python -m runner
 ```
 
 Use the default loopback bind and Docker Desktop host forwarding. Acceptance commands
-run inside the pinned Python container with network disabled and a read-only
-snapshot of the tracked files. The agent build also fetches the pinned acceptance base image.
+run in the same image as Codex, with network disabled and a read-only
+snapshot of the tracked files. The image contains Chromium and Python Playwright.
 
 The optional acceptance override is a JSON string array.
 
@@ -219,6 +219,21 @@ application. Every application task must include runnable tests. The Factory che
 `tests/` are separate. Configure a different acceptance command if needed.
 Inspect the command, output and diff together. A suite written by the same
 agent can miss the intended requirement even when it passes.
+
+## Real browser check
+
+A browser application has `index.html` in its folder, or an `app.py` that serves
+http://127.0.0.1:8000. After the tests pass, the runner does two things Codex cannot change:
+
+1. It opens the application in Chromium at desktop and phone size, clicks and drags,
+   and takes three screenshots. A script error, empty page or empty canvas stops delivery.
+2. It disables every script in a copy and reruns the tests. If they still pass, they
+   never used the application, and delivery stops.
+
+The reason is posted on the issue. A new Approved label sends it to Codex with your comments.
+The second check needs `.js` files or scripts in `.html` files. Without them, or without a
+browser page, the result is delivered but the review cannot say Finished. Screenshots are
+stored in `data/screenshots`. These checks cannot prove that rules or scoring are right.
 
 ## Limits and revisions
 

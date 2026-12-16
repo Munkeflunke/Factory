@@ -18,7 +18,7 @@ from runner.worker import TaskWorker, WorkerConfig, explain_gateway
 
 REPO = "Munkeflunke/Factory"
 TOKEN = "t" * 40
-IMAGE = "factory-agent:0.177.4-limits"
+IMAGE = worker_module.IMAGE
 
 
 def task(event, number=2, **changes):
@@ -257,6 +257,40 @@ class DockerTests(Base):
         self.assertIs(self.worker._regression_proven(repo, old, payload), False)
         commit(2, "calc.VALUE == 2")
         self.assertIs(self.worker._regression_proven(repo, old, payload), True)
+
+    def test_real_browser_rejects_crashes_and_fake_tests(self):
+        worker = TaskWorker(self.store, WorkerConfig(self.root, self.root / "work"))
+        payload = task(20, title="[demo] Counter")
+        app = self.root / "copy/application/demo"
+        (app / "tests").mkdir(parents=True)
+        page = "<!doctype html><button id=b>0</button><script src=app.js></script>"
+        working = "const b = document.getElementById('b');\nb.onclick = () => { b.textContent = Number(b.textContent) + 1; };\n"
+        head = "import pathlib, unittest\nAPP = pathlib.Path(__file__).resolve().parents[1]\nclass T(unittest.TestCase):\n    def test_count(self):\n"
+        fake = head + "        self.assertIn('textContent', (APP / 'app.js').read_text())\n"
+        real = head + ("        from playwright.sync_api import sync_playwright\n"
+                       "        with sync_playwright() as p:\n"
+                       "            page = p.chromium.launch().new_page()\n"
+                       "            page.goto((APP / 'index.html').as_uri())\n"
+                       "            page.click('#b')\n"
+                       "            self.assertEqual(page.inner_text('#b'), '1')\n")
+
+        def build(script, tests):
+            (app / "index.html").write_text(page)
+            (app / "app.js").write_text(script)
+            (app / "tests/test_app.py").write_text(tests)
+            copy = self.root / "copy"
+            return (worker._acceptance(copy, worker._test_command(payload)).exit_code,
+                    worker._browser_check(copy, payload), worker._tests_use_application(copy, payload))
+
+        code, browser, used = build(working, real)
+        self.assertEqual((code, browser["kind"], browser["problems"], used), (0, "static", [], True), browser["problems"])
+        self.assertEqual(len(browser["screenshots"]), 3)
+        self.assertEqual((app / "app.js").read_text(), working)
+        code, browser, used = build(working, fake)
+        self.assertEqual((code, browser["problems"], used), (0, [], False))
+        code, browser, used = build("let state = null;\nstate.textContent = 1;\n", fake)
+        self.assertEqual((code, used), (0, False))
+        self.assertIn("Cannot set properties of null", browser["problems"][0])
 
     def test_deliveries_collect_on_the_base_branch(self):
         self.start({"finish": 3}, base_ref="refs/remotes/origin/factory-builds")

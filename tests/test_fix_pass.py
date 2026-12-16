@@ -67,7 +67,7 @@ class FixPassTests(unittest.TestCase):
         item = dict(body=self.comment, id=123, user={"login": "munkeflunke-factory-agent[bot]"},
                     created_at="2026-12-14T20:00:00Z", updated_at="2026-12-14T20:00:00Z")
         item.update(changes)
-        with patch("runner.github.pages", side_effect=[[self.event], [self.pr], [item], [], []]):
+        with patch("runner.github.pages", side_effect=[[self.event], [self.pr], [], [item], [], []]):
             return reviewed_feedback(dict(self.second, review_fix=self.store.fix_for_run("second")), self.head)
 
     def test_receipt_approval_and_single_fix_limit(self):
@@ -132,13 +132,23 @@ class FixPassTests(unittest.TestCase):
             self.post()
             self.assertIn("Send these fixes", self.comment)
 
-    def test_only_feedback_since_the_last_round(self):
+    def test_every_round_receives_all_human_feedback(self):
         events = [dict(self.event, id=n, created_at=f"2026-12-14T20:{n}:00Z") for n in (10, 20)]
         comments = [dict(body=text, html_url="u", user={"login": "human"}, created_at=f"2026-12-14T20:{minute}:00Z")
                     for text, minute in (("handled", "05"), ("new", "15"), ("too late", "25"))]
-        with patch("runner.github.pages", side_effect=[events, [self.pr], comments, [], []]):
-            feedback = reviewed_feedback(dict(self.task, approval_event_id="20"), self.head, after="10")
-        self.assertEqual([f["body"] for f in feedback], ["new"])
+        issue = [dict(comments[0], body="on the issue", created_at="2026-12-14T20:12:00Z"),
+                 dict(comments[0], body="before the first build", created_at="2026-12-14T20:01:00Z"),
+                 dict(comments[0], body="stranger", user={"login": "other"}, created_at="2026-12-14T20:12:00Z")]
+        payload = dict(self.task, approval_event_id="20")
+        with patch("runner.github.pages", side_effect=[events, [self.pr], issue, comments, [], []]):
+            feedback = reviewed_feedback(payload, self.head, after="10")
+        self.assertEqual([(f["body"], f.get("earlier", False)) for f in feedback],
+                         [("handled", True), ("on the issue", False), ("new", False)])
+        with patch("runner.github.pages", side_effect=[events, [self.pr], [], comments[:1], [], []]):
+            with self.assertRaises(RuntimeError):  # Nothing new to fix.
+                reviewed_feedback(payload, self.head, after="10")
+        with patch("runner.github.pages", side_effect=[events, [], issue]):  # First build got stuck, no PR yet.
+            self.assertEqual([f["body"] for f in reviewed_feedback(payload, self.head)], ["on the issue"])
 
     def test_failed_correction_can_be_retried_with_more_explanation(self):
         root = self.config.repository_path
@@ -167,10 +177,13 @@ class FixPassTests(unittest.TestCase):
 
         def codex(workspace, run_id, payload):
             self.seen = payload["feedback"]
+            self.failure = payload["previous_failure"]
             (app / "app.py").write_text(next(edits))
             return dict(status="done", summary="Fixed"), "", CommandResult(0, "", False, False)
         worker._codex = codex
         worker._acceptance = lambda *_: CommandResult(next(exits, 0), "Ran 1 test in 1s\n\nOK", False, False)
+        worker._browser_check = lambda *_: dict(kind="static", problems=[], failed_requests=[], screenshots=[])
+        worker._tests_use_application = lambda *_: True
         worker._push = lambda workspace, branch: pushed.append(git("rev-parse", "HEAD"))
         worker._regression_proven = lambda workspace, previous, payload: self.assertEqual(previous, reviewed)
         verified = dict(pr=8, sha=reviewed, base="b" * 40, findings=[], human=True, feedback=["first"], after="41")
@@ -185,6 +198,7 @@ class FixPassTests(unittest.TestCase):
             worker._execute("second", self.store.claim_next()["payload"])
         self.assertEqual(self.store.get("second")["status"], "done", self.store.get("second"))
         self.assertEqual((self.seen, len(pushed)), (["first", "more detail"], 1))
+        self.assertIn("Independent acceptance failed", self.failure)
         self.assertEqual(self.store.fix_for_run("second")["feedback"], ["first", "more detail"])
 
     def test_no_fix_for_empty_findings(self):
@@ -201,7 +215,7 @@ class FixPassTests(unittest.TestCase):
                        dict(created_at="2026-12-14T20:20:00Z"), dict(updated_at="2026-12-14T20:20:00Z")):
             with self.assertRaises(RuntimeError):
                 self.verify(**change)
-        with patch("runner.github.pages", side_effect=[[self.event], []]), self.assertRaises(RuntimeError):
+        with patch("runner.github.pages", side_effect=[[self.event], [], []]), self.assertRaises(RuntimeError):
             reviewed_feedback(dict(self.second, review_fix=self.store.fix_for_run("second")), self.head)
         self.pr["head"]["sha"] = "d" * 40
         with self.assertRaises(RuntimeError):
