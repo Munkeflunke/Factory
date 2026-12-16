@@ -7,9 +7,13 @@ A human approves every build and merges every result.
 
 ## Built by Factory
 
-| Application | Made from | Run it |
-| --- | --- | --- |
-| [Two-player chess](application/chess/) | [Issue #2](https://github.com/Munkeflunke/Factory/issues/2), [PR #3](https://github.com/Munkeflunke/Factory/pull/3) | `python application/chess/app.py`, then open <http://127.0.0.1:8000> |
+| Application | Result | Made from | Run it |
+| --- | --- | --- | --- |
+| [Two-player chess](application/chess/) | Delivered | [Issue #2](https://github.com/Munkeflunke/Factory/issues/2), [PR #3](https://github.com/Munkeflunke/Factory/pull/3) | `python application/chess/app.py`, then open <http://127.0.0.1:8000> |
+| [Skomar](application/skomar/) | Rejected in human QA, [known faults](docs/EVIDENCE.md) | [Issue #4](https://github.com/Munkeflunke/Factory/issues/4), [PR #5](https://github.com/Munkeflunke/Factory/pull/5) | Open `application/skomar/index.html` |
+| [Hourglass timer](application/hourglass/) | Delivered | [Issue #6](https://github.com/Munkeflunke/Factory/issues/6), [PR #7](https://github.com/Munkeflunke/Factory/pull/7) | `python application/hourglass/app.py`, then open <http://127.0.0.1:8000> |
+
+Run one application at a time, because they share port 8000.
 
 ## How it works
 
