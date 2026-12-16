@@ -48,7 +48,7 @@ The regular Basic B flow below describes the general protocol.
 
 - Only issues authored by the configured human account enter the pipeline.
 - An `Approved` label counts only when the GitHub label event actor equals the configured human. A comment or model output is never approval.
-- A human comment on `Ready for approval` requests refinement; it does not approve.
+- A human comment on `Ready for approval` requests refinement; it does not approve. This is off while `FACTORY_FIRST_TASK_ONLY=1`, the default. The human then edits the specification comment instead.
 - A `Waiting for you` task resumes only from a new answer comment by the configured human after the recorded question. Persist the comment ID and answer for idempotent retry.
 - `Stuck` retries only after the human moves the task to `Approved`; closing drops the task.
 

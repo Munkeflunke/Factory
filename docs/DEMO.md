@@ -19,7 +19,9 @@
    ask for runnable tests. Write every rule of a game or calculation in the issue.
 2. Compare the refinement comment with the [template](../examples/factory/specification-template.md)
    and [prompt](../examples/factory/refinement-prompt.md). At `Ready for approval`,
-   request revisions in a comment or apply `Approved` when satisfied. Check that
+   edit the specification comment or apply `Approved` when satisfied. A comment only
+   starts a new refinement when [one-task mode](../n8n/README.md#first-live-task-and-refinement-failures)
+   is off. Check that
    each important rule is its own acceptance criterion. The reviewer grades that list.
 3. At `Building`, follow the selected dispatcher. For Basic A, run the agent
    manually on `issue-N`, answer questions, run tests and open the PR with

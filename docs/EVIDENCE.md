@@ -13,6 +13,15 @@ task. Record unsuccessful attempts as well as successful ones.
 | [#8 Pokédex](https://github.com/Munkeflunke/Factory/issues/8) | [#9](https://github.com/Munkeflunke/Factory/pull/9), `88fe9dc` | Merged into `factory-builds`, Done | 42 min | 0 | 1 failure, 1 retry | Specification edits and answers, one comment after Stuck |
 | [#10 Artmap](https://github.com/Munkeflunke/Factory/issues/10) | [#11](https://github.com/Munkeflunke/Factory/pull/11), `dba4fcc` | Merged into `factory-builds`, Done | 40 min | 0 | 0 failures, 1 revision | Specification corrected before approval, one correction request |
 
+What the five tasks did not exercise:
+
+- All five used Basic B. The manual dispatch in Basic A (workflow 02) has no
+  recorded live task.
+- Codex never asked a question, so `Waiting for you` is covered by tests only. The
+  30-minute limit was never reached either.
+- The setup ran with `FACTORY_FIRST_TASK_ONLY=1`. In that mode a comment on `Ready
+  for approval` does not start a new refinement, so that step was not used live.
+
 Notes on #2, 15 December 2026:
 
 - Runs `3f2f13c9` and `d3ef5fff`. The builds took 1 min 41 s and 1 min 12 s.
@@ -98,6 +107,8 @@ Notes on #8, 16 December 2026:
 - Coding used 1,048,893 input tokens, 963,801 of them cached, and 21,901 output
   tokens, about $0.53. The posted review used 34,217 input and 5,009 output tokens,
   about $0.05. Usage of the lost review and of refinement is unknown.
+- An AI assistant drafted the issue text and checked the result against the live API
+  at the owner's direction.
 - The application moved to `application/pokedex` after the merge.
 
 Notes on #10, 16 December 2026:
@@ -119,6 +130,9 @@ Notes on #10, 16 December 2026:
   64,000. The runner skipped it and wrote only a general error in the n8n log, not on
   the PR. The human knew this and merged after QA. The limit and the missing message
   on the PR are known faults in Factory and have not been fixed.
+- An AI assistant tested the sources, corrected the specification, checked the live
+  images and wrote the correction request from the owner's account at the owner's
+  direction. The owner approved each build and merged.
 - Coding used 1,043,345 input tokens, 967,182 of them cached, and 26,609 output
   tokens, about $0.55. The one review used 29,889 input and 6,262 output tokens, about
   $0.05. Refinement usage is unknown.
@@ -132,7 +146,7 @@ books, countries, recipes and games. Electricity prices ended without a working 
 because the API refused further calls (429). Issue #8 was the first live use.
 
 The last Skomar build `9fc710c` was copied unchanged to `application/skomar` on
-16 December 2026 to keep all three results together. It is still a rejected build
+16 December 2026 to keep it with the other results. It is still a rejected build
 and PR #5 was never merged. The hourglass moved to `application/hourglass`.
 
 An earlier chess attempt, issue #1, got stuck when Codex exited with code 1. That
@@ -155,6 +169,8 @@ counts one question and each Stuck counts one failure. Reapproval after
 Stuck is a retry and reapproval after Your QA is a revision. Record manual
 interventions as human issue comments beginning with `/intervention ` followed
 by an explanation. This tag records an event and grants no permission.
+The tag was not used in the five tasks, so the command reports 0 interventions.
+The table above lists the real ones.
 
 The completion metric requires a matching issue branch into main or
 factory-builds, a merge by
