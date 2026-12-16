@@ -36,9 +36,9 @@ class Base(unittest.TestCase):
         self.store = TaskStore(self.root / "runner.sqlite3")
         self.store.reserve_first_issue(REPO, 2, 5)
 
-    def serve(self, launches, wake=None):
+    def serve(self, launches, wake=None, issues=5):
         config = RunnerConfig("", REPO, "Munkeflunke", build_digest=sha256(TOKEN.encode()).hexdigest(),
-                              enable_first_build=True, issue_limit=5, launch_limit=launches)
+                              enable_first_build=True, issue_limit=issues, launch_limit=launches)
         server = create_server(config, self.store, wake, ("127.0.0.1", 0))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
@@ -140,6 +140,15 @@ class LabelTests(Base):
         answer = dict(approval_event_id="30", question_id="q1", answer="Blue", comment_id="5",
                       answer_author="Munkeflunke")
         self.assertEqual(self.post(f"/v1/tasks/{run}/resume", answer)[1]["status"], "queued")
+
+    def test_old_issues_never_block_a_new_one(self):
+        self.serve(0, issues=0)
+        for number in range(3, 12):
+            self.assertTrue(self.store.reserve_first_issue(REPO, number, 0))
+        self.assertFalse(self.store.reserve_first_issue(REPO, 11, 0))  # Never refined twice.
+        self.assertEqual(self.post("/v1/tasks", task(40, 11), "approved:40")[0], 202)
+        self.make_stuck()
+        self.assertEqual(self.post("/v1/tasks", task(41, 99), "approved:41")[0], 409)  # Never refined.
 
     def test_reasons_name_the_cause(self):
         config = WorkerConfig(Path("."), Path("."), request_limit=7, max_output_tokens=2048)

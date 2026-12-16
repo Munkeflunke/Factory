@@ -41,7 +41,7 @@ class RunnerConfig:
     enable_first_build: bool = False
     offer_fix: bool = False
     continuation: str | None = None
-    issue_limit: int = 1
+    issue_limit: int = 1  # 0 accepts any number of issues.
     launch_limit: int = 1  # 0 lets the human continue until they merge. Every launch needs a new approval.
     base_branch: str = "main"
 

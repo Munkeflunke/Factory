@@ -159,10 +159,11 @@ class TaskStore:
         }
 
     def reserve_first_issue(self, repository: str, number: int, limit=1) -> bool:
+        """Refine each issue once. A limit of 0 accepts any number of issues."""
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             count = db.execute("SELECT COUNT(*) FROM issue_claims WHERE repository=?", (repository,)).fetchone()[0]
-            if count >= limit:
+            if limit and count >= limit:
                 db.rollback()
                 return False
             now = _now()
@@ -176,7 +177,7 @@ class TaskStore:
     def authorized_issues(self, repository, limit):
         with closing(self._connect()) as db:
             return [r[0] for r in db.execute("SELECT issue_number FROM issue_claims WHERE repository=? "
-                                             "ORDER BY rowid LIMIT ?", (repository, limit))]
+                                             "ORDER BY rowid LIMIT ?", (repository, limit or -1))]
 
     def first_issue(self, repository: str) -> int | None:
         with closing(self._connect()) as db:
@@ -314,7 +315,7 @@ class TaskStore:
             fix = None
             if first_only:
                 authorized = db.execute("SELECT issue_number FROM issue_claims WHERE repository=? "
-                                        "ORDER BY rowid LIMIT ?", (payload["repository"], issue_limit))
+                                        "ORDER BY rowid LIMIT ?", (payload["repository"], issue_limit or -1))
                 if payload["issue_number"] not in {row[0] for row in authorized}:
                     raise Conflict("Outside the authorized issues")
                 prior = db.execute("SELECT * FROM runs WHERE task_id=? COLLATE NOCASE ORDER BY rowid DESC LIMIT 2",

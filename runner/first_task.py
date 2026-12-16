@@ -53,7 +53,7 @@ def factory_servers(root, store, worker, *, enable_build, review_limit, allow_fi
     if until_done:
         if not allow_fix or not enable_build:
             raise ValueError("Continuing until done requires build and correction permission")
-        launch_limit = 0
+        launch_limit = issue_limit = 0
     elif review_limit not in (0, 1, 2) or (review_limit == 2) != allow_fix:
         raise ValueError("A second review requires exactly one authorized correction")
     if allow_fix and not enable_build:
@@ -113,7 +113,7 @@ def main(argv=None, *, unified=False):
         parser.add_argument("--launch-limit", type=int, default=1, choices=range(1, 6),
                             help="Coding launches per issue. Each needs its own fresh human approval")
         parser.add_argument("--until-done", action="store_true",
-                            help="No round limit. Each build still needs a new human Approved label")
+                            help="No issue or round limit. Each build still needs a new human Approved label")
         parser.add_argument("--continue-approval", help="One GitHub approval event ID for a resume or stuck retry")
         parser.add_argument("--review-limit", type=int, default=0, choices=(0, 1, 2))
     args = parser.parse_args(argv)

@@ -34,6 +34,9 @@ standalone Basic B configuration.
 
 ## Issue scope
 
+With `--until-done`, used by the `factory` command, there is no issue limit. Deleted
+and finished issues never block a new one. The limits below apply without it.
+
 The combined runner accepts one issue by default. With explicit authorization
 for multiple issues, set `--issue-limit N` (1 through 5) and keep the bounded
 workflow setting enabled. This is a cumulative allowance in the existing

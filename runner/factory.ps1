@@ -5,7 +5,6 @@ Starting the runner authorizes paid Codex launches within the limits below.
 param(
     [Parameter(Position = 0)][string]$Command = 'help',
     [string]$BaseBranch = 'factory-builds',
-    [ValidateRange(1, 5)][int]$IssueLimit = 5,
     [ValidateRange(1, 100)][int]$RequestLimit = 60
 )
 $ErrorActionPreference = 'Stop'
@@ -110,8 +109,7 @@ Wait-N8n
 Write-Output '5. Starting the runner'
 $log = Join-Path $root ('data\runner-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $arguments = @('-B', '-m', 'runner', 'serve', "`"$root`"", '--model-settings', "`"$settings`"", '--enable-build',
-    '--allow-fix', '--until-done', '--issue-limit', $IssueLimit,
-    '--request-limit', $RequestLimit, '--base-branch', $BaseBranch)
+    '--allow-fix', '--until-done', '--request-limit', $RequestLimit, '--base-branch', $BaseBranch)
 $process = Start-Process -FilePath $python -ArgumentList $arguments -WorkingDirectory $repo -WindowStyle Hidden `
     -RedirectStandardError "$log.log" -RedirectStandardOutput "$log.out" -PassThru
 Start-Sleep -Seconds 3
