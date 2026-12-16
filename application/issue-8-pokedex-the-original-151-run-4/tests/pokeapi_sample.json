@@ -1,0 +1,541 @@
+{
+  "pokemon/1": {
+    "id": 1,
+    "name": "bulbasaur",
+    "types": [
+      {
+        "slot": 1,
+        "type": {
+          "name": "grass"
+        }
+      },
+      {
+        "slot": 2,
+        "type": {
+          "name": "poison"
+        }
+      }
+    ],
+    "stats": [
+      {
+        "stat": {
+          "name": "hp"
+        },
+        "base_stat": 45
+      },
+      {
+        "stat": {
+          "name": "attack"
+        },
+        "base_stat": 49
+      },
+      {
+        "stat": {
+          "name": "defense"
+        },
+        "base_stat": 49
+      },
+      {
+        "stat": {
+          "name": "special-attack"
+        },
+        "base_stat": 65
+      },
+      {
+        "stat": {
+          "name": "special-defense"
+        },
+        "base_stat": 65
+      },
+      {
+        "stat": {
+          "name": "speed"
+        },
+        "base_stat": 45
+      }
+    ],
+    "past_stats": [
+      {
+        "generation": {
+          "name": "generation-i"
+        },
+        "stats": [
+          {
+            "stat": {
+              "name": "special"
+            },
+            "base_stat": 65
+          }
+        ]
+      }
+    ],
+    "past_types": [],
+    "sprites": {
+      "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/1.png",
+      "versions": {
+        "generation-iii": {
+          "emerald": {
+            "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/1.png"
+          }
+        }
+      }
+    }
+  },
+  "pokemon/2": {
+    "id": 2,
+    "name": "ivysaur",
+    "types": [
+      {
+        "slot": 1,
+        "type": {
+          "name": "grass"
+        }
+      },
+      {
+        "slot": 2,
+        "type": {
+          "name": "poison"
+        }
+      }
+    ],
+    "stats": [
+      {
+        "stat": {
+          "name": "hp"
+        },
+        "base_stat": 60
+      }
+    ],
+    "past_stats": [],
+    "past_types": [],
+    "sprites": {
+      "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/2.png",
+      "versions": {
+        "generation-iii": {
+          "emerald": {
+            "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/2.png"
+          }
+        }
+      }
+    }
+  },
+  "pokemon/3": {
+    "id": 3,
+    "name": "venusaur",
+    "types": [
+      {
+        "slot": 1,
+        "type": {
+          "name": "grass"
+        }
+      },
+      {
+        "slot": 2,
+        "type": {
+          "name": "poison"
+        }
+      }
+    ],
+    "stats": [
+      {
+        "stat": {
+          "name": "hp"
+        },
+        "base_stat": 80
+      }
+    ],
+    "past_stats": [],
+    "past_types": [],
+    "sprites": {
+      "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/3.png",
+      "versions": {
+        "generation-iii": {
+          "emerald": {
+            "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/3.png"
+          }
+        }
+      }
+    }
+  },
+  "pokemon/81": {
+    "id": 81,
+    "name": "magnemite",
+    "types": [
+      {
+        "slot": 1,
+        "type": {
+          "name": "electric"
+        }
+      },
+      {
+        "slot": 2,
+        "type": {
+          "name": "steel"
+        }
+      }
+    ],
+    "stats": [
+      {
+        "stat": {
+          "name": "hp"
+        },
+        "base_stat": 25
+      },
+      {
+        "stat": {
+          "name": "attack"
+        },
+        "base_stat": 35
+      },
+      {
+        "stat": {
+          "name": "defense"
+        },
+        "base_stat": 70
+      },
+      {
+        "stat": {
+          "name": "special-attack"
+        },
+        "base_stat": 95
+      },
+      {
+        "stat": {
+          "name": "special-defense"
+        },
+        "base_stat": 55
+      },
+      {
+        "stat": {
+          "name": "speed"
+        },
+        "base_stat": 45
+      }
+    ],
+    "past_stats": [
+      {
+        "generation": {
+          "name": "generation-ii"
+        },
+        "stats": [
+          {
+            "stat": {
+              "name": "attack"
+            },
+            "base_stat": 33
+          }
+        ]
+      },
+      {
+        "generation": {
+          "name": "generation-i"
+        },
+        "stats": [
+          {
+            "stat": {
+              "name": "special"
+            },
+            "base_stat": 95
+          },
+          {
+            "stat": {
+              "name": "attack"
+            },
+            "base_stat": 34
+          }
+        ]
+      }
+    ],
+    "past_types": [
+      {
+        "generation": {
+          "name": "generation-ii"
+        },
+        "types": [
+          {
+            "slot": 1,
+            "type": {
+              "name": "electric"
+            }
+          },
+          {
+            "slot": 2,
+            "type": {
+              "name": "steel"
+            }
+          }
+        ]
+      },
+      {
+        "generation": {
+          "name": "generation-i"
+        },
+        "types": [
+          {
+            "slot": 1,
+            "type": {
+              "name": "electric"
+            }
+          }
+        ]
+      }
+    ],
+    "sprites": {
+      "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/81.png",
+      "versions": {
+        "generation-iii": {
+          "emerald": {
+            "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/81.png"
+          }
+        }
+      }
+    }
+  },
+  "pokemon/151": {
+    "id": 151,
+    "name": "mew",
+    "types": [
+      {
+        "slot": 1,
+        "type": {
+          "name": "psychic"
+        }
+      }
+    ],
+    "stats": [
+      {
+        "stat": {
+          "name": "hp"
+        },
+        "base_stat": 100
+      }
+    ],
+    "past_stats": [],
+    "past_types": [],
+    "sprites": {
+      "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/151.png",
+      "versions": {
+        "generation-iii": {
+          "emerald": {
+            "front_default": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/151.png"
+          }
+        }
+      }
+    }
+  },
+  "pokemon-species/1": {
+    "names": [
+      {
+        "language": {
+          "name": "en"
+        },
+        "name": "Bulbasaur"
+      }
+    ],
+    "evolution_chain": {
+      "url": "https://pokeapi.co/api/v2/evolution-chain/1/"
+    },
+    "flavor_text_entries": [
+      {
+        "version": {
+          "name": "red"
+        },
+        "language": {
+          "name": "fr"
+        },
+        "flavor_text": "Une graine."
+      },
+      {
+        "version": {
+          "name": "gold"
+        },
+        "language": {
+          "name": "en"
+        },
+        "flavor_text": "A later version."
+      },
+      {
+        "version": {
+          "name": "yellow"
+        },
+        "language": {
+          "name": "en"
+        },
+        "flavor_text": "It can go for days without eating a single morsel."
+      },
+      {
+        "version": {
+          "name": "red"
+        },
+        "language": {
+          "name": "en"
+        },
+        "flavor_text": "A strange seed was\nplanted on its back at birth.\fThe plant grows."
+      },
+      {
+        "version": {
+          "name": "blue"
+        },
+        "language": {
+          "name": "en"
+        },
+        "flavor_text": "It grows by drawing energy from the seed."
+      }
+    ]
+  },
+  "pokemon-species/2": {
+    "names": [
+      {
+        "language": {
+          "name": "en"
+        },
+        "name": "Ivysaur"
+      }
+    ],
+    "evolution_chain": {
+      "url": "https://pokeapi.co/api/v2/evolution-chain/1/"
+    },
+    "flavor_text_entries": [
+      {
+        "version": {
+          "name": "red"
+        },
+        "language": {
+          "name": "en"
+        },
+        "flavor_text": "The bulb on its back grows."
+      }
+    ]
+  },
+  "pokemon-species/3": {
+    "names": [
+      {
+        "language": {
+          "name": "en"
+        },
+        "name": "Venusaur"
+      }
+    ],
+    "evolution_chain": {
+      "url": "https://pokeapi.co/api/v2/evolution-chain/1/"
+    },
+    "flavor_text_entries": [
+      {
+        "version": {
+          "name": "red"
+        },
+        "language": {
+          "name": "en"
+        },
+        "flavor_text": "The plant blooms."
+      }
+    ]
+  },
+  "pokemon-species/81": {
+    "names": [
+      {
+        "language": {
+          "name": "en"
+        },
+        "name": "Magnemite"
+      }
+    ],
+    "evolution_chain": {
+      "url": "https://pokeapi.co/api/v2/evolution-chain/34/"
+    },
+    "flavor_text_entries": [
+      {
+        "version": {
+          "name": "red"
+        },
+        "language": {
+          "name": "en"
+        },
+        "flavor_text": "Uses anti-gravity to stay suspended."
+      }
+    ]
+  },
+  "pokemon-species/151": {
+    "names": [
+      {
+        "language": {
+          "name": "en"
+        },
+        "name": "Mew"
+      }
+    ],
+    "evolution_chain": {
+      "url": "https://pokeapi.co/api/v2/evolution-chain/78/"
+    },
+    "flavor_text_entries": [
+      {
+        "version": {
+          "name": "yellow"
+        },
+        "language": {
+          "name": "en"
+        },
+        "flavor_text": "When viewed through a microscope, its hair is fine."
+      }
+    ]
+  },
+  "evolution-chain/1": {
+    "chain": {
+      "species": {
+        "name": "bulbasaur",
+        "url": "https://pokeapi.co/api/v2/pokemon-species/1/"
+      },
+      "evolves_to": [
+        {
+          "species": {
+            "name": "ivysaur",
+            "url": "https://pokeapi.co/api/v2/pokemon-species/2/"
+          },
+          "evolves_to": [
+            {
+              "species": {
+                "name": "venusaur",
+                "url": "https://pokeapi.co/api/v2/pokemon-species/3/"
+              },
+              "evolves_to": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "evolution-chain/34": {
+    "chain": {
+      "species": {
+        "name": "magnemite",
+        "url": "https://pokeapi.co/api/v2/pokemon-species/81/"
+      },
+      "evolves_to": [
+        {
+          "species": {
+            "name": "magneton",
+            "url": "https://pokeapi.co/api/v2/pokemon-species/82/"
+          },
+          "evolves_to": [
+            {
+              "species": {
+                "name": "magnezone",
+                "url": "https://pokeapi.co/api/v2/pokemon-species/462/"
+              },
+              "evolves_to": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "evolution-chain/78": {
+    "chain": {
+      "species": {
+        "name": "mew",
+        "url": "https://pokeapi.co/api/v2/pokemon-species/151/"
+      },
+      "evolves_to": []
+    }
+  }
+}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ac2135">
+  <title>Pokédex · The Original 151</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="ball" aria-hidden="true"></span> KANTO FIELD GUIDE</div>
+    <span class="edition">GENERATION I</span>
+  </header>
+  <main>
+    <header class="title">
+      <h1>Pokédex<span>.</span></h1>
+      <p>The Original 151</p>
+    </header>
+
+    <div class="device" aria-label="Kanto Pokédex">
+      <section class="panel scanner" aria-label="Pokémon scanner">
+        <div class="hardware">
+          <span class="lens" aria-hidden="true"></span>
+          <span class="lamps" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="model">KANTO<br>DEX-151</span>
+        </div>
+
+        <div class="bezel">
+          <div class="bezel-label"><span>FIELD SCANNER</span><span>01 / LCD</span></div>
+          <div class="screen" id="screen" data-state="loading">
+            <div class="screen-meta"><span id="screen-number">NO. 001</span><span id="scanner-state" role="status">CONNECTING</span></div>
+            <div class="portrait">
+              <div class="reticle" aria-hidden="true"></div>
+              <img id="sprite" alt="" hidden>
+              <div class="screen-message" id="screen-message">Connecting to PokéAPI…</div>
+              <button type="button" id="retry" hidden>Retry connection</button>
+            </div>
+            <div class="identity" id="identity" hidden>
+              <h2 id="pokemon-name"></h2>
+              <div id="types" class="types"></div>
+            </div>
+          </div>
+          <div class="bezel-bottom" aria-hidden="true"><i></i><span class="speaker"></span></div>
+        </div>
+
+        <div class="hardware-controls">
+          <div class="dpad" aria-label="Direction pad">
+            <button type="button" class="up" aria-label="Previous Pokémon"><span aria-hidden="true">▲</span></button>
+            <button type="button" class="down" aria-label="Next Pokémon"><span aria-hidden="true">▼</span></button>
+          </div>
+          <div class="position">
+            <span class="position-label">NATIONAL DEX</span>
+            <span class="position-number"><strong id="position">001</strong> / 151</span>
+          </div>
+          <div class="vents" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section class="panel notebook" aria-label="Pokémon index and research">
+        <div class="index-heading"><h2>Kanto Index</h2><span>001—151</span></div>
+        <form class="search" novalidate>
+          <label for="number-input">Find by number</label>
+          <div class="search-field">
+            <input id="number-input" inputmode="numeric" autocomplete="off" placeholder="001–151" aria-describedby="search-error">
+            <button type="submit">Go <span aria-hidden="true">↗</span></button>
+          </div>
+          <p id="search-error" role="alert" hidden>Enter a Pokédex number from 1 to 151.</p>
+        </form>
+
+        <ol class="index" aria-label="Pokémon index" tabindex="0"></ol>
+
+        <div class="readout">
+          <div class="tabs" role="tablist" aria-label="Pokémon data">
+            <button id="tab-entry" type="button" role="tab" aria-selected="true" aria-controls="readout">Entry</button>
+            <button id="tab-stats" type="button" role="tab" aria-selected="false" aria-controls="readout" tabindex="-1">Stats</button>
+            <button id="tab-evolution" type="button" role="tab" aria-selected="false" aria-controls="readout" tabindex="-1">Evolution</button>
+          </div>
+          <div id="readout" class="readout-screen" role="tabpanel" aria-labelledby="tab-entry" tabindex="0">
+            <p class="readout-message">Connecting to PokéAPI…</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <span>Pokémon data from <a href="https://pokeapi.co/">PokéAPI</a></span>
+      <span class="keyboard-help"><kbd>↑</kbd> <kbd>↓</kbd> Browse entries</span>
+    </footer>
+  </main>
+</body>
+</html>
