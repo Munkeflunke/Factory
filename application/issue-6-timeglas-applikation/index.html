@@ -87,11 +87,13 @@
         position: relative;
         display: grid;
         place-items: center;
+        justify-items: center;
+        gap: 12px;
         margin: 8px 0 22px;
       }
 
       .glass-wrap {
-        width: min(70vw, 320px);
+        width: min(70vw, 300px);
         aspect-ratio: 3 / 4;
         transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1);
         transform-style: preserve-3d;
@@ -146,13 +148,12 @@
       }
 
       .readout {
-        position: absolute;
-        inset: auto 0 12px;
         text-align: center;
         font-size: clamp(1.08rem, 3.4vw, 1.45rem);
         font-variant-numeric: tabular-nums;
         color: var(--text);
         text-shadow: 0 2px 14px rgba(0, 0, 0, 0.24);
+        margin-top: -2px;
       }
 
       .controls {
@@ -222,6 +223,10 @@
           grid-template-columns: 1fr;
         }
 
+        .controls {
+          gap: 10px;
+        }
+
         .status {
           text-align: left;
         }
@@ -265,11 +270,12 @@
               <g>
                 <g clip-path="url(#topClip)">
                   <path id="topSand" class="sand" d="M60 42H180V171Q120 156 60 171Z" />
-                  <path class="sand soft" d="M72 54H168V160Q120 148 72 160Z" />
+                  <path id="topShimmer" class="sand soft" d="M72 54H168V160Q120 148 72 160Z" />
                 </g>
                 <g clip-path="url(#bottomClip)">
                   <path id="bottomSand" class="sand" d="M60 318H180V318Q120 318 60 318Z" />
                   <path id="bottomGlow" class="sand soft" d="M72 318H168V318Q120 318 72 318Z" />
+                  <g id="pileSpecks" aria-hidden="true"></g>
                 </g>
                 <g id="stream" class="stream" aria-hidden="true"></g>
                 <path class="outline" d="M52 26H188C194 26 198 30 198 36V69C198 88 185 108 166 132L139 166L166 228C185 252 198 272 198 291V324C198 330 194 334 188 334H52C46 334 42 330 42 324V291C42 272 55 252 74 228L101 166L74 132C55 108 42 88 42 69V36C42 30 46 26 52 26Z" />
@@ -303,8 +309,10 @@
         const readout = document.getElementById('readout');
         const glassWrap = document.getElementById('glassWrap');
         const topSand = document.getElementById('topSand');
+        const topShimmer = document.getElementById('topShimmer');
         const bottomSand = document.getElementById('bottomSand');
         const bottomGlow = document.getElementById('bottomGlow');
+        const pileSpecks = document.getElementById('pileSpecks');
         const stream = document.getElementById('stream');
 
         const streamSeeds = [
@@ -318,8 +326,25 @@
           { x: 120, phase: 0.84, speed: 0.88, size: 2.4 }
         ];
 
+        const pileSeeds = [
+          { offset: -0.72, depth: 0.12, phase: 0.07, size: 1.5 },
+          { offset: -0.56, depth: 0.34, phase: 0.23, size: 1.7 },
+          { offset: -0.40, depth: 0.58, phase: 0.41, size: 1.4 },
+          { offset: -0.22, depth: 0.22, phase: 0.52, size: 1.8 },
+          { offset: -0.05, depth: 0.72, phase: 0.66, size: 1.3 },
+          { offset: 0.13, depth: 0.28, phase: 0.83, size: 1.6 },
+          { offset: 0.28, depth: 0.64, phase: 0.98, size: 1.5 },
+          { offset: 0.44, depth: 0.16, phase: 1.11, size: 1.9 },
+          { offset: 0.60, depth: 0.50, phase: 1.28, size: 1.4 },
+          { offset: -0.32, depth: 0.88, phase: 1.37, size: 1.2 },
+          { offset: 0.02, depth: 0.96, phase: 1.55, size: 1.1 },
+          { offset: 0.74, depth: 0.30, phase: 1.76, size: 1.5 }
+        ];
+
         stream.innerHTML = streamSeeds.map((grain, index) => `<circle class="stream-grain" id="grain-${index}" r="${grain.size}"></circle>`).join('');
         const grainNodes = streamSeeds.map((_, index) => document.getElementById(`grain-${index}`));
+        pileSpecks.innerHTML = pileSeeds.map((grain, index) => `<circle class="sand soft" id="pile-${index}" r="${grain.size}"></circle>`).join('');
+        const pileNodes = pileSeeds.map((_, index) => document.getElementById(`pile-${index}`));
 
         const state = {
           durationMs: readDurationSeconds() * 1000,
@@ -345,11 +370,14 @@
           return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`;
         }
 
-        function clampDuration() {
+        function clampDuration({ preserveRemaining = false } = {}) {
           const seconds = readDurationSeconds();
           durationInput.value = String(seconds);
           state.durationMs = seconds * 1000;
-          if (!state.running && !state.finished) {
+          if (!preserveRemaining && !state.running && !state.finished) {
+            state.remainingMs = state.durationMs;
+          }
+          if (state.remainingMs > state.durationMs) {
             state.remainingMs = state.durationMs;
           }
         }
@@ -422,13 +450,19 @@
         function render() {
           const progress = state.durationMs ? 1 - state.remainingMs / state.durationMs : 0;
           const eased = progress * progress * (3 - 2 * progress);
-          const topCut = 171 - eased * 112;
-          const bottomRise = 318 - eased * 104;
-          const bottomArch = 20 + eased * 16;
+          const topBase = 171 - eased * 129;
+          const topCurve = Math.max(42, topBase - (13 + eased * 7));
+          const topHighlight = Math.max(42, topBase - (20 + eased * 5));
+          const pileTop = 318 - (14 + eased * 76);
+          const pileCurve = pileTop + 12 + eased * 11;
 
-          topSand.setAttribute('d', `M60 42H180V${topCut.toFixed(2)}Q120 ${Math.max(56, topCut - 14).toFixed(2)} 60 ${topCut.toFixed(2)}Z`);
-          bottomSand.setAttribute('d', `M60 318H180V${bottomRise.toFixed(2)}Q120 ${(bottomRise - bottomArch).toFixed(2)} 60 ${bottomRise.toFixed(2)}Z`);
-          bottomGlow.setAttribute('d', `M72 318H168V${(bottomRise + 1.5).toFixed(2)}Q120 ${(bottomRise - bottomArch * 0.72).toFixed(2)} 72 ${(bottomRise + 1.5).toFixed(2)}Z`);
+          topSand.setAttribute('d', `M60 42H180V${topBase.toFixed(2)}Q120 ${topCurve.toFixed(2)} 60 ${topBase.toFixed(2)}Z`);
+          topSand.setAttribute('opacity', Math.max(0, 1 - eased * 1.08).toFixed(2));
+          topShimmer.setAttribute('d', `M74 54H166V${Math.max(42, topBase - 8).toFixed(2)}Q120 ${topHighlight.toFixed(2)} 74 ${Math.max(42, topBase - 8).toFixed(2)}Z`);
+          topShimmer.setAttribute('opacity', Math.max(0, 0.42 * (1 - eased * 1.05)).toFixed(2));
+          bottomSand.setAttribute('d', `M60 318H180V${pileTop.toFixed(2)}Q120 ${pileCurve.toFixed(2)} 60 ${pileTop.toFixed(2)}Z`);
+          bottomGlow.setAttribute('d', `M72 318H168V${(pileTop + 2).toFixed(2)}Q120 ${(pileCurve - 4).toFixed(2)} 72 ${(pileTop + 2).toFixed(2)}Z`);
+          bottomGlow.setAttribute('opacity', (0.58 + eased * 0.15).toFixed(2));
 
           const flowStrength = state.running ? 1 : 0;
           const fillText = state.finished ? 'Done — flip the glass' : state.running ? 'Running' : state.remainingMs === state.durationMs ? 'Ready' : 'Paused';
@@ -454,6 +488,18 @@
             node.setAttribute('opacity', active ? Math.max(0, 1 - Math.abs(cycle - 0.5) * 1.6).toFixed(2) : '0');
           });
 
+          pileSeeds.forEach((grain, index) => {
+            const node = pileNodes[index];
+            const spread = 42 + eased * 18;
+            const moundDepth = 7 + eased * 14;
+            const moundCurve = 1 - Math.pow(Math.abs(grain.offset), 1.35);
+            const x = 120 + grain.offset * spread + Math.sin((progress * 8) + grain.phase * Math.PI * 4) * (1.1 + grain.depth * 1.8);
+            const y = pileTop + (1 - moundCurve) * moundDepth + grain.depth * (5 + eased * 6);
+            node.setAttribute('cx', x.toFixed(2));
+            node.setAttribute('cy', y.toFixed(2));
+            node.setAttribute('opacity', (0.55 + grain.depth * 0.35).toFixed(2));
+          });
+
           if (state.running) {
             stream.setAttribute('opacity', '1');
           } else {
@@ -465,16 +511,22 @@
         durationInput.addEventListener('blur', clampDuration);
 
         startPauseButton.addEventListener('click', () => {
-          clampDuration();
           if (state.running) {
             pauseRunningTimer();
             render();
             return;
           }
           if (state.finished) {
+            clampDuration();
             restartTimer();
             return;
           }
+          if (state.remainingMs < state.durationMs) {
+            clampDuration({ preserveRemaining: true });
+            beginTimer(false);
+            return;
+          }
+          clampDuration();
           if (state.remainingMs <= 0) {
             state.remainingMs = state.durationMs;
           }

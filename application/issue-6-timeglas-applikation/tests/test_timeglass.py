@@ -24,6 +24,12 @@ def wait_for_server(url: str, timeout: float = 10.0) -> None:
     raise RuntimeError(f"Timed out waiting for {url}")
 
 
+def readout_to_ms(text: str) -> int:
+    minutes_seconds, tenths = text.strip().split(".")
+    minutes, seconds = minutes_seconds.split(":")
+    return (int(minutes) * 60 + int(seconds)) * 1000 + int(tenths) * 100
+
+
 class TimeglassBrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -70,12 +76,22 @@ class TimeglassBrowserTests(unittest.TestCase):
             flip = page.locator("#flip")
             status = page.locator("#status")
             readout = page.locator("#readout")
+            glass = page.locator("#glassWrap")
             top_sand = page.locator("#topSand")
             bottom_sand = page.locator("#bottomSand")
+            pile_specks = page.locator("#pileSpecks circle")
 
             duration.fill("3")
+            duration.blur()
+            expect(duration).to_have_value("3")
             start_pause.click()
             expect(status).to_have_text("Running")
+
+            glass_box = glass.bounding_box()
+            readout_box = readout.bounding_box()
+            self.assertIsNotNone(glass_box)
+            self.assertIsNotNone(readout_box)
+            self.assertGreater(readout_box["y"], glass_box["y"] + glass_box["height"])
 
             top_initial = top_sand.get_attribute("d")
             bottom_initial = bottom_sand.get_attribute("d")
@@ -88,6 +104,7 @@ class TimeglassBrowserTests(unittest.TestCase):
             start_pause.click()
             expect(status).to_have_text("Paused")
             paused_readout = readout.text_content()
+            paused_ms = readout_to_ms(paused_readout)
             paused_top = top_sand.get_attribute("d")
             paused_bottom = bottom_sand.get_attribute("d")
             page.wait_for_timeout(700)
@@ -98,12 +115,15 @@ class TimeglassBrowserTests(unittest.TestCase):
             start_pause.click()
             expect(status).to_have_text("Running")
             page.wait_for_timeout(500)
-            self.assertNotEqual(paused_readout, readout.text_content())
+            resumed_ms = readout_to_ms(readout.text_content())
+            self.assertLessEqual(resumed_ms, paused_ms - 250)
 
             expect(status).to_have_text("Done — flip the glass", timeout=6000)
             finished_bottom = bottom_sand.get_attribute("d")
             page.wait_for_timeout(300)
             self.assertEqual(finished_bottom, bottom_sand.get_attribute("d"))
+            self.assertEqual("0.00", top_sand.get_attribute("opacity"))
+            self.assertGreaterEqual(pile_specks.count(), 8)
 
             flip.click()
             expect(status).to_have_text("Running")
@@ -121,12 +141,16 @@ class TimeglassBrowserTests(unittest.TestCase):
             glass = page.locator("#glassWrap")
 
             duration.fill("2")
+            duration.blur()
             start_pause.tap()
             expect(status).to_have_text("Running")
 
             glass_box = glass.bounding_box()
+            readout_box = readout.bounding_box()
             self.assertIsNotNone(glass_box)
+            self.assertIsNotNone(readout_box)
             self.assertLess(glass_box["width"], 390)
+            self.assertGreater(readout_box["y"], glass_box["y"] + glass_box["height"])
 
             page.wait_for_timeout(400)
             self.assertNotEqual("00:02.0", readout.text_content())
