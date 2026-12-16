@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>Artmap — The world in masterpieces</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="wordmark" href="./" aria-label="Artmap home"><span class="mark" aria-hidden="true"></span>Artmap</a>
+      <a class="index-link" href="#explore">Explore the map <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="heading">
+      <div>
+        <p class="eyebrow">An atlas of art</p>
+        <h1 id="heading">The world in <em>masterpieces.</em></h1>
+        <p class="intro-copy">Discover the museums that hold some of the most famous works in art history.</p>
+      </div>
+      <div class="discovery">
+        <div class="search">
+          <label class="visually-hidden" for="search">Search artworks, artists or museums</label>
+          <span class="search-icon" aria-hidden="true"></span>
+          <input id="search" type="search" placeholder="Search the collection" autocomplete="off"
+                 role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
+          <ul id="results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="search-status" class="visually-hidden" role="status"></p>
+        </div>
+        <button id="surprise" type="button"><span aria-hidden="true">✦</span> Surprise me</button>
+      </div>
+    </section>
+    <section class="explorer" id="explore" aria-label="Explore the museums">
+      <div class="map" aria-label="Interactive world map">
+        <canvas id="world" aria-hidden="true"></canvas>
+        <div class="map-heading"><span class="map-indicator" aria-hidden="true"></span> WORLD MAP</div>
+        <div id="pins" aria-label="Museum pins"></div>
+        <div class="map-controls" aria-label="Map controls">
+          <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+          <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+          <button id="reset-map" type="button" aria-label="Reset map view" title="Reset map view">⌖</button>
+        </div>
+        <div class="map-foot"><span id="outline-status" hidden>Land outlines unavailable</span><span id="map-scale" aria-live="polite">1×</span></div>
+      </div>
+      <section class="side" id="museum-panel" aria-label="Museum collection"></section>
+    </section>
+    <div class="under-map">
+      <p><span class="legend-dot" aria-hidden="true"></span> Museum location <span class="help">· Drag to pan, scroll or pinch to zoom</span></p>
+      <div id="image-status" class="image-status" role="status" hidden></div>
+    </div>
+    <footer><span>Artmap</span><p>Map data from <a href="https://www.naturalearthdata.com/">Natural Earth</a> · Artwork images via <a href="https://en.wikipedia.org/">Wikipedia</a></p></footer>
+  </main>
+  <dialog id="artwork" aria-labelledby="art-title">
+    <button id="close-art" type="button" aria-label="Close artwork" autofocus>×</button>
+    <div id="art-visual"></div>
+    <div class="art-info">
+      <p class="eyebrow">The artwork</p>
+      <h2 id="art-title"></h2>
+      <p id="art-byline"></p>
+      <p id="art-year"></p>
+      <div class="stored">
+        <p class="eyebrow">Stored at</p>
+        <p id="art-museum"></p>
+        <p id="art-location"></p>
+      </div>
+      <div id="art-credit"></div>
+    </div>
+  </dialog>
+</body>
+</html>
