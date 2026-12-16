@@ -56,6 +56,26 @@ another run. A required criterion or demand the review cannot confirm means chec
 by hand. So does a result without proof from a real browser. The verdict starts nothing. The human
 decides whether to merge or approve another run.
 
+## Product preview in the PR comment
+
+On the public Munkeflunke/Factory installation, the operator can enable
+public screenshot publication by creating an empty `public-previews.enabled`
+file beside `runner.sqlite3`. Remove it to stop future uploads. Images
+remain in public Git history. Use only non-sensitive demo data.
+
+During review the runner reads the tested commit's three saved Chromium
+captures. It uses the repository GitHub App to create or fast-forward the
+separate `factory-evidence` branch. Each review links to the evidence commit
+under `pr-N/<tested-sha>/`. The desktop and phone views show initial load.
+Expand the desktop interaction check to see the third capture. These views
+do not establish that every feature works. The reviewer gets no credentials.
+
+The upload runs after report validation and before the final PR recheck.
+If the PR changes, an upload can remain even when the comment is withheld.
+If upload fails or exceeds 14 seconds, the written review still goes ahead
+with a warning. A nonvisual task has no gallery. The correction receipt
+includes the exact posted Markdown, including image links.
+
 ## Continue until you are done
 
 `factory start` uses `--until-done`: an issue has no round limit. Each round

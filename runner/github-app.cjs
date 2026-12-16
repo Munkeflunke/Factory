@@ -17,11 +17,11 @@ function readKey() {
     {encoding:"utf8", windowsHide:true, stdio:["ignore","pipe","ignore"]});
 }
 
-async function github(path, token, body) {
+async function github(path, token, body, method = body ? "POST" : "GET") {
   const response = await fetch("https://api.github.com/" + path, {
     headers: {Authorization:"Bearer " + token, "Content-Type":"application/json",
               "User-Agent":"Factory-runner", Accept:"application/vnd.github+json"},
-    method: body ? "POST" : "GET", body:JSON.stringify(body),
+    method, body:JSON.stringify(body),
     redirect:"error", signal:AbortSignal.timeout(15000)
   });
   if (!response.ok) throw Error("GitHub status " + response.status);

@@ -3,8 +3,10 @@ import hashlib
 import json
 import re
 import sqlite3
+import subprocess
 import uuid
 from contextlib import closing
+from pathlib import Path
 
 from .worker import run_bounded, _safe_environment
 
@@ -438,6 +440,36 @@ def prepare(db, store, config, body):
     return {"skipped": skipped}
 
 
+def with_preview(store, row, comment):
+    """Only opt-in installations publish runner captures. Keep the verdict first."""
+    if (row["repo"] != "munkeflunke/factory" or row["state"] != "claimed"
+            or not (store.path.parent / "public-previews.enabled").is_file()):
+        return comment
+    try:
+        shots = store.screenshots(row["sha"])
+        if not shots:
+            return comment
+        data = dict(pr=row["pr"], sha=row["sha"], images=[s["jpeg"] for s in shots])
+        result = subprocess.run(["node", str(Path(__file__).with_name("preview.cjs"))],
+                                input=json.dumps(data).encode(), capture_output=True,
+                                env=_safe_environment(), timeout=14, check=True)
+        commit = result.stdout.decode("ascii")
+        if not re.fullmatch("[a-f0-9]{40}", commit):
+            raise ValueError("Invalid evidence commit")
+        root = (f"https://raw.githubusercontent.com/Munkeflunke/Factory/{commit}/"
+                f"pr-{row['pr']}/{row['sha']}")
+        preview = ("### Product preview\n\n"
+                   f"![Desktop on load]({root}/desktop.jpg)\n\n"
+                   f"**Phone on load**\n\n<img src=\"{root}/phone.jpg\" width=\"290\" alt=\"Phone on load\">\n\n"
+                   "<details><summary>Desktop after the browser interaction check</summary>\n\n"
+                   f"![Desktop after interaction check]({root}/interaction.jpg)\n\n</details>")
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        preview = "> **Preview unavailable.** The screenshot upload failed. The written review follows."
+    sections = comment.split("\n\n", 6)
+    sections.insert(6, preview)
+    return "\n\n".join(sections)
+
+
 def step(store, config, action, body):
     if not config.repository_path:
         raise ValueError("Review repository not configured")
@@ -472,6 +504,7 @@ def step(store, config, action, body):
             usage = [body.get(key) for key in ("input_tokens", "output_tokens")]
             if any(n is not None and (type(n) is not int or not 0 <= n < 10**9) for n in usage):
                 raise ValueError("Invalid token usage")
+            comment = with_preview(store, row, comment)
             db.execute("BEGIN IMMEDIATE")
             if db.execute("UPDATE advisory_reviews SET state='rendered',input_tokens=?,output_tokens=? "
                           "WHERE id=? AND state='claimed'", (*usage, claim)).rowcount:

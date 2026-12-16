@@ -70,6 +70,16 @@ class FixPassTests(unittest.TestCase):
         with patch("runner.github.pages", side_effect=[[self.event], [self.pr], [], [item], [], []]):
             return reviewed_feedback(dict(self.second, review_fix=self.store.fix_for_run("second")), self.head)
 
+    def test_preview_in_review_receipt(self):
+        image = "![Desktop](https://raw.githubusercontent.com/example/desktop.jpg)"
+        with patch("runner.review.with_preview", side_effect=lambda store, row, text: text + "\n\n" + image):
+            self.post()
+        self.submit()
+        self.assertIn(image, self.comment)
+        self.assertEqual(self.verify(), [])
+        with self.assertRaises(RuntimeError):
+            self.verify(body=self.comment.replace(image, ""))
+
     def test_receipt_approval_and_single_fix_limit(self):
         self.post(receipt=False)
         with self.assertRaises(Conflict):

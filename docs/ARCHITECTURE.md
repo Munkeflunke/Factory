@@ -14,6 +14,7 @@ flowchart LR
   GH -->|PR merged or issue closed| N
   N -->|06 checks tested SHA on port 8788| R
   R -->|Validated evidence and structured request| N
+  R -->|Optional public screenshots on factory-evidence| GH
   N -->|Bounded refinement and advisory review| O
   N -->|Advisory comment only| GH
 ```
@@ -22,7 +23,7 @@ flowchart LR
 
 - **GitHub** is the durable task/review record: issue spec, label state, human answer comments, and PR review.
 - **n8n** polls one repository, filters for the configured human issue author, runs the bounded refinement AI step, applies state labels, verifies the human who applied `Approved`, dispatches Basic B tasks, collects results/questions, opens PRs, and tracks merge/closure. It never approves or merges.
-- **Runner** authenticates n8n requests, admits one task, persists task/run/question/answer IDs, prepares the `issue-N` workspace, launches Codex noninteractively, enforces 30 minutes, independently runs the configured test command, opens browser applications in Chromium, pushes only the task branch using trusted credentials, and returns a durable result.
+- **Runner** authenticates n8n requests, admits one task, persists task/run/question/answer IDs, prepares the `issue-N` workspace, launches Codex noninteractively, enforces 30 minutes, independently runs the configured test command, opens browser applications in Chromium, pushes the task branch using trusted credentials, and returns a durable result. During review it can also publish [browser previews](REVIEW.md#product-preview-in-the-pr-comment) on a dedicated evidence branch.
 - **Codex** receives the specification, human answers, all human PR feedback and any review findings, and can change files inside its bounded task workspace. The runner strips orchestration tokens from the subprocess environment. The container runs as UID 65534 with a read-only root filesystem, a writable issue worktree, private temporary storage, a read-only socket mount and no Docker socket. Chromium and Playwright let it run browser applications without internet access.
 - **Human** alone authorizes `Approved`, reviews workflow JSON before import, reviews PRs, and decides merge or close.
 
