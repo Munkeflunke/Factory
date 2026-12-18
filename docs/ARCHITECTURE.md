@@ -1,23 +1,10 @@
 # Factory architecture
 
-```mermaid
-flowchart LR
-  H[Human author and reviewer] <--> GH[One GitHub repository\nissues, labels, comments, PRs]
-  N[n8n workflows\npoll, refine, dispatch, collect, track] <--> GH
-  N -->|approved task, authenticated HTTP| R[Python runner\nSQLite, queue, bounded logs]
-  R -->|issue-N workspace| C[Codex container]
-  C -->|Unix socket| G[Model gateway]
-  G -->|Responses only| O[OpenAI]
-  C -->|done / question / stuck| R
-  R -->|status and actual test output| N
-  N -->|open PR, set Your QA| GH
-  GH -->|PR merged or issue closed| N
-  N -->|06 checks tested SHA on port 8788| R
-  R -->|Validated evidence and structured request| N
-  R -->|Optional public screenshots on factory-evidence| GH
-  N -->|Bounded refinement and advisory review| O
-  N -->|Advisory comment only| GH
-```
+![Factory architecture: you, GitHub, n8n, the runner with the Codex container, and OpenAI](architecture.svg)
+
+The image is [architecture.svg](architecture.svg). It shows the factory as it ran
+all five tasks: the advanced level, which builds on Basic B. Each workflow is
+described in the [README](../README.md#n8n-in-detail).
 
 ## Responsibility boundaries
 
@@ -27,11 +14,33 @@ flowchart LR
 - **Codex** receives the specification, human answers, all human PR feedback and any review findings, and can change files inside its bounded task workspace. The runner strips orchestration tokens from the subprocess environment. The container runs as UID 65534 with a read-only root filesystem, a writable issue worktree, private temporary storage, a read-only socket mount and no Docker socket. Chromium and Playwright let it run browser applications without internet access.
 - **Human** alone authorizes `Approved`, reviews workflow JSON before import, reviews PRs, and decides merge or close.
 
-## Basic A and Basic B
+## Basic A, Basic B and Advanced
 
-Basic A uses scheduled refinement, a human-operated manual dispatch, and PR/issue tracking. The user starts the existing coding agent by hand, handles agent questions in its session, and pushes/opens the PR manually.
+The project brief has three levels. Factory went straight to the advanced level,
+which includes Basic B. All five tasks ran this way. Workflow 02 for Basic A
+exists, but no live task used it.
 
-Basic B retains refinement and PR tracking, replaces manual dispatch with an authenticated HTTP runner submission, and adds result collection. Runner results are `done`, `question`, or `stuck`; a human issue comment supplies the answer. A fresh human approval requeues the same run. A failure or 30-minute timeout goes to `Stuck`. The runner creates the branch and pushes it; n8n opens the PR and sets `Your QA`.
+| Level | Requirement in the brief | Where it is |
+| --- | --- | --- |
+| Basic A | Labels as states, n8n polls on a schedule | Workflows 01 and 03, [labels](../README.md#labels) |
+| Basic A | One AI step with your own prompt | 01 with the [refinement prompt](../examples/factory/refinement-prompt.md) and [template](../examples/factory/specification-template.md) |
+| Basic A | You start the agent by hand | [02 Manual dispatch](../n8n/workflows/02-manual-dispatch.json), not used live |
+| Basic B | A runner starts the agent, one task at a time, only your tasks | 04 and the [runner](../runner/README.md) |
+| Basic B | Questions go to the issue, `Waiting for you` | 05, covered by tests only, Codex never asked |
+| Basic B | The factory opens the PR, `Stuck` after a failure or 30 minutes | 05, task 4 went to `Stuck` once |
+| Advanced | The runner checks for a change and runs the tests itself | Runner: no change or failing tests give `Stuck`, real test output in every PR |
+| Beyond the brief | Proof that the tests test the application | Runner: opens browser applications in Chromium and reruns the tests with the browser code disabled, where they must fail |
+| Advanced | `Flagged` when tests or `.github/` change | 05 |
+| Advanced | The agent runs in a container with only the model, only the runner has the GitHub token | `--network=none`, the model through the gateway socket, the GitHub App in the runner |
+| Extension | AI review with a different model | [06](../n8n/workflows/basic-b/06-review-pull-requests.json), `gpt-5.4-mini` against `gpt-6.2-sol` |
+| Extension | Review comments back to the agent on the same branch | Runner, task 2 had five rounds |
+| Extension | Metrics | [`python -m runner.metrics`](../runner/metrics.py) |
+| Going further | Token use per task | Runner, recorded for every run |
+| Not built | Neo4j memory, MCP tool for the agent | Future work |
+
+In Basic A you would start Codex in your own terminal, answer its questions in
+the session, and push and open the PR yourself. 02 only sets `Building` and posts
+a handoff comment.
 
 ## Bounded deployment
 

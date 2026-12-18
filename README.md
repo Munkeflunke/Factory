@@ -5,6 +5,22 @@ human review. n8n refines the idea and checks approval. A Python runner starts
 Codex in an isolated container and runs tests independently before publishing.
 A human approves every build and merges every result.
 
+Factory reached the advanced level of the project, which builds on Basic B. See
+[what each level required and where it is](docs/ARCHITECTURE.md#basic-a-basic-b-and-advanced).
+
+![Factory architecture](docs/architecture.svg)
+
+## Hand-in
+
+| Deliverable | Where |
+| --- | --- |
+| n8n workflows | [`n8n/workflows/`](n8n/workflows/), described in [n8n in detail](#n8n-in-detail) |
+| Runner | [`runner/`](runner/), see [runner/README.md](runner/README.md) |
+| Architecture diagram | Above, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Specification template | [examples/factory/specification-template.md](examples/factory/specification-template.md) |
+| Prompt for the AI step in n8n | [examples/factory/refinement-prompt.md](examples/factory/refinement-prompt.md) |
+| Five tasks with issues and pull requests | [Built by Factory](#built-by-factory) and the [task register](docs/EVIDENCE.md) |
+
 ## Built by Factory
 
 | Task | Application | Result | Made from | Run it |
@@ -29,7 +45,7 @@ and was deleted, see the [task register](docs/EVIDENCE.md).
 | Stage | What happens | Who decides |
 | --- | --- | --- |
 | Refine | n8n turns an idea into a [specification](examples/factory/specification-template.md) with the [refinement prompt](examples/factory/refinement-prompt.md). If the idea needs outside data, it [finds and calls public APIs](n8n/README.md#public-sources-in-workflow-01) and adds their response format. | The issue author corrects or approves it. |
-| Build | Basic A uses a manual Codex session. Basic B dispatches to the [runner](runner/README.md) over HTTP. | Only a verified human label event releases work. |
+| Build | n8n sends the approved task to the [runner](runner/README.md) over HTTP, and Codex builds it in a container. Basic A, where you start Codex by hand, exists as workflow 02 but was not used for the tasks. | Only a verified human label event releases work. |
 | Review | The runner runs acceptance tests and opens browser applications in Chromium. n8n posts the evidence on a PR. | A human reviews and merges or closes the issue. |
 
 ## n8n in detail
@@ -176,9 +192,9 @@ model. They cover workflow exports, runner safeguards and persistence.
 
 1. Read the [first-run walkthrough](docs/DEMO.md) and configure the
    [n8n instance](n8n/README.md) for one repository and human author.
-2. Start with Basic A using workflows 01, 02 and 03. For Basic B, configure
-   the [runner](runner/README.md) and use 01, 03, 04 and 05 instead.
-   Workflow 06 adds the optional [AI review](docs/REVIEW.md).
+2. Configure the [runner](runner/README.md) and use workflows 01, 03, 04 and 05,
+   as the five tasks did. Workflow 06 adds the optional [AI review](docs/REVIEW.md).
+   Without the runner, Basic A uses 01, 02 and 03 and you start Codex by hand.
 3. Review the issue specification before applying `Approved`. Check the
    resulting PR and record the outcome in the [task register](docs/EVIDENCE.md).
 
@@ -241,4 +257,22 @@ default runner checks that folder's `tests/` independently of the Factory checks
 
 ## Safety and workflow review
 
-The repository contains inactive workflow exports. Review each export before importing it into n8n. Keep credentials in n8n/runner trusted configuration and out of coding-agent processes. If n8n runs in Docker, it reaches the host runner using `host.docker.internal` with deliberate firewall and authentication controls.
+What Codex may do without you:
+
+- Change files in its own `issue-N` worktree and run commands inside its container.
+- Call the coding model through the gateway, up to 60 requests a task.
+
+What it cannot do:
+
+- Reach the network. The container runs with `--network=none` as an unprivileged
+  user with a read-only root filesystem.
+- See the API key or a GitHub token. The gateway holds the key, and only the
+  runner pushes with the GitHub App.
+- Push, open a PR, change labels, approve or merge. The runner pushes, n8n opens
+  the PR, and only you apply `Approved` and merge.
+- Run longer than 30 minutes, or claim it is done without proof. The runner checks
+  for a change and runs the tests itself.
+
+The workflow exports are inactive. Review each export before importing it into
+n8n. n8n reaches the runner on the host at `host.docker.internal`, with a bearer
+token, and both listen only on this PC.
