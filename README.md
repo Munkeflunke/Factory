@@ -145,8 +145,9 @@ For each open Factory PR in `Your QA`, 06 asks the runner on port 8788 to prepar
 evidence for the exact tested commit (**Preview tested head**), skips commits it has
 already reviewed, and reserves the commit. **Review with structured output** sends the
 diff, acceptance criteria, human comments and browser screenshots to the review model
-(`FACTORY_REVIEW_MODEL`, `gpt-5.4-mini` in [runner/models.py](runner/models.py)), a
-different model from the coding agent. The runner validates and
+(`FACTORY_REVIEW_MODEL`, now `gpt-5.4-mini` in [runner/models.py](runner/models.py)), a
+different model from the current coding model. Task 3 used `gpt-5.4-mini` for both,
+see the [models per task](docs/EVIDENCE.md). The runner validates and
 formats the answer (**Validate and format advisory**). 06 rechecks that the issue is
 still in QA and the PR head is unchanged, posts the advice as a comment and records a
 receipt. It never approves or merges. See [docs/REVIEW.md](docs/REVIEW.md).

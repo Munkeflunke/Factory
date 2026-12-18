@@ -216,6 +216,14 @@ applies it to the runner and n8n.
 | Codex | `gpt-6.2-sol` | Medium |
 | Review | `gpt-5.4-mini` | Medium |
 
+This is the current setting. The five tasks used these models:
+
+| Step | Tasks 1–2 | Task 3 | Tasks 4–5 |
+| --- | --- | --- | --- |
+| Refine | `gpt-4.1-mini` | `gpt-4.1-mini` | `gpt-4.1-mini` |
+| Codex | `gpt-5.4-mini` | `gpt-5.4-mini`, high thinking | `gpt-6.2-sol`, medium thinking |
+| Review | `gpt-4.1-mini` | `gpt-5.4-mini` | `gpt-5.4-mini` |
+
 Retries use the configured model until the operator changes it.
 
 The gateway records the token counts of every model reply, including failed

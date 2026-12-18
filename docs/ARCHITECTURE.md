@@ -4,7 +4,9 @@
 
 The image is [architecture.svg](architecture.svg). It shows the factory as it ran
 all five tasks: the advanced level, which builds on Basic B. Each workflow is
-described in the [README](../README.md#n8n-in-detail).
+described in the [README](../README.md#n8n-in-detail). The models in the image are
+the current ones. Tasks 1–3 were coded with `gpt-5.4-mini`, see the
+[models per task](EVIDENCE.md).
 
 ## Responsibility boundaries
 
@@ -32,7 +34,7 @@ exists, but no live task used it.
 | Beyond the brief | Proof that the tests test the application | Runner: opens browser applications in Chromium and reruns the tests with the browser code disabled, where they must fail |
 | Advanced | `Flagged` when tests or `.github/` change | 05 |
 | Advanced | The agent runs in a container with only the model, only the runner has the GitHub token | `--network=none`, the model through the gateway socket, the GitHub App in the runner |
-| Extension | AI review with a different model | [06](../n8n/workflows/basic-b/06-review-pull-requests.json), `gpt-5.4-mini` against `gpt-6.2-sol` |
+| Extension | AI review with a different model | [06](../n8n/workflows/basic-b/06-review-pull-requests.json), a different model from coding in tasks 1, 2, 4 and 5. Task 3 used `gpt-5.4-mini` for both |
 | Extension | Review comments back to the agent on the same branch | Runner, task 2 had five rounds |
 | Extension | Metrics | [`python -m runner.metrics`](../runner/metrics.py) |
 | Going further | Token use per task | Runner, recorded for every run |

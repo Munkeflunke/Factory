@@ -13,6 +13,15 @@ task. Record unsuccessful attempts as well as successful ones.
 | 4 | [#8 Pokédex](https://github.com/Munkeflunke/Factory/issues/8) | [#9](https://github.com/Munkeflunke/Factory/pull/9), `88fe9dc` | Merged into `factory-builds`, Done | 42 min | 0 | 1 failure, 1 retry | Specification edits and answers, one comment after Stuck |
 | 5 | [#10 Artmap](https://github.com/Munkeflunke/Factory/issues/10) | [#11](https://github.com/Munkeflunke/Factory/pull/11), `dba4fcc` | Merged into `factory-builds`, Done | 40 min | 0 | 0 failures, 1 revision | Specification corrected before approval, one correction request |
 
+Models used per task. The coding model changed to `gpt-6.2-sol` on 16 December
+2026 at 15:25, after task 3 was merged:
+
+| Step | Tasks 1–2 | Task 3 | Tasks 4–5 |
+| --- | --- | --- | --- |
+| Refine | `gpt-4.1-mini` | `gpt-4.1-mini` | `gpt-4.1-mini` |
+| Codex | `gpt-5.4-mini` | `gpt-5.4-mini`, high thinking | `gpt-6.2-sol`, medium thinking |
+| Review | `gpt-4.1-mini` | `gpt-5.4-mini` | `gpt-5.4-mini` |
+
 What the five tasks did not exercise:
 
 - All five used Basic B. The manual dispatch in Basic A (workflow 02) has no
@@ -61,7 +70,7 @@ Changes made after task 2 (issue #4), 16 December 2026:
 | Tests that never used the application | The runner disables the browser code and requires the tests to fail |
 | Crashes reached human QA | The runner opens the application itself and rejects errors and empty pages |
 | Earlier demands were lost | All human comments go to Codex and the reviewer in every round |
-| Small, older models | `gpt-5.4-mini` for coding and review in task 3. Coding now uses `gpt-6.2-sol`. The runner records token use |
+| A small review model | Review moved from `gpt-4.1-mini` to `gpt-5.4-mini` in task 3, and coding kept `gpt-5.4-mini` with high thinking. Coding moved to `gpt-6.2-sol` from task 4. The runner records token use |
 | The reviewer was blind | It receives screenshots and answers each demand. Finished needs browser proof |
 
 As a local check, the new runner checks rejected both `99c37d4` and `9fc710c` and
