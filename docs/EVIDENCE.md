@@ -5,13 +5,13 @@
 Add one entry per real issue. Keep retries and revisions with the original
 task. Record unsuccessful attempts as well as successful ones.
 
-| Issue | PR and tested commit | Outcome | Elapsed time | Questions | Failures and retries | Human interventions |
-| --- | --- | --- | --- | --- | --- | --- |
-| [#2 Two-player chess](https://github.com/Munkeflunke/Factory/issues/2) | [#3](https://github.com/Munkeflunke/Factory/pull/3), `5d852ea` | Merged into `factory-builds`, Done | 39 min | 0 | 0 failures, 1 revision | Specification answers, one correction request |
-| [#4 Skomar](https://github.com/Munkeflunke/Factory/issues/4) | [#5](https://github.com/Munkeflunke/Factory/pull/5), `9fc710c` | Rejected, PR closed without merging | 14 h 9 min, including the night | 0 | 0 reported failures, 5 revisions | Specification answers, five correction requests |
-| [#6 Hourglass timer](https://github.com/Munkeflunke/Factory/issues/6) | [#7](https://github.com/Munkeflunke/Factory/pull/7), `c032555` | Merged into `factory-builds`, Done | 41 min | 0 | 0 failures, 2 revisions | Two correction requests |
-| [#8 Pokédex](https://github.com/Munkeflunke/Factory/issues/8) | [#9](https://github.com/Munkeflunke/Factory/pull/9), `88fe9dc` | Merged into `factory-builds`, Done | 42 min | 0 | 1 failure, 1 retry | Specification edits and answers, one comment after Stuck |
-| [#10 Artmap](https://github.com/Munkeflunke/Factory/issues/10) | [#11](https://github.com/Munkeflunke/Factory/pull/11), `dba4fcc` | Merged into `factory-builds`, Done | 40 min | 0 | 0 failures, 1 revision | Specification corrected before approval, one correction request |
+| Task | Issue | PR and tested commit | Outcome | Elapsed time | Questions | Failures and retries | Human interventions |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | [#2 Two-player chess](https://github.com/Munkeflunke/Factory/issues/2) | [#3](https://github.com/Munkeflunke/Factory/pull/3), `5d852ea` | Merged into `factory-builds`, Done | 39 min | 0 | 0 failures, 1 revision | Specification answers, one correction request |
+| 2 | [#4 Skomar](https://github.com/Munkeflunke/Factory/issues/4) | [#5](https://github.com/Munkeflunke/Factory/pull/5), `9fc710c` | Rejected, PR closed without merging | 14 h 9 min, including the night | 0 | 0 reported failures, 5 revisions | Specification answers, five correction requests |
+| 3 | [#6 Hourglass timer](https://github.com/Munkeflunke/Factory/issues/6) | [#7](https://github.com/Munkeflunke/Factory/pull/7), `c032555` | Merged into `factory-builds`, Done | 41 min | 0 | 0 failures, 2 revisions | Two correction requests |
+| 4 | [#8 Pokédex](https://github.com/Munkeflunke/Factory/issues/8) | [#9](https://github.com/Munkeflunke/Factory/pull/9), `88fe9dc` | Merged into `factory-builds`, Done | 42 min | 0 | 1 failure, 1 retry | Specification edits and answers, one comment after Stuck |
+| 5 | [#10 Artmap](https://github.com/Munkeflunke/Factory/issues/10) | [#11](https://github.com/Munkeflunke/Factory/pull/11), `dba4fcc` | Merged into `factory-builds`, Done | 40 min | 0 | 0 failures, 1 revision | Specification corrected before approval, one correction request |
 
 What the five tasks did not exercise:
 
@@ -22,7 +22,7 @@ What the five tasks did not exercise:
 - The setup ran with `FACTORY_FIRST_TASK_ONLY=1`. In that mode a comment on `Ready
   for approval` does not start a new refinement, so that step was not used live.
 
-Notes on #2, 15 December 2026:
+Notes on task 1 (issue #2), 15 December 2026:
 
 - Runs `3f2f13c9` and `d3ef5fff`. The builds took 1 min 41 s and 1 min 12 s.
 - The first build let the king castle through a square attacked by a pawn. Its
@@ -35,7 +35,7 @@ Notes on #2, 15 December 2026:
 - The two AI reviews used 22,581 input and 1,613 output tokens. Coding usage
   and total cost are unknown.
 
-Notes on #4, 15 and 16 December 2026:
+Notes on task 2 (issue #4), 15 and 16 December 2026:
 
 - Six builds took between 61 and 106 seconds each. Every one passed its own tests.
 - The AI review marked `c9bfcc3`, `99c37d4` and `9fc710c` as Finished. The human
@@ -53,7 +53,7 @@ Notes on #4, 15 and 16 December 2026:
 - The four posted AI reviews used 73,687 input and 4,821 output tokens. Coding
   usage and total cost are unknown.
 
-Changes made after #4, 16 December 2026:
+Changes made after task 2 (issue #4), 16 December 2026:
 
 | Cause | Change |
 | --- | --- |
@@ -61,14 +61,14 @@ Changes made after #4, 16 December 2026:
 | Tests that never used the application | The runner disables the browser code and requires the tests to fail |
 | Crashes reached human QA | The runner opens the application itself and rejects errors and empty pages |
 | Earlier demands were lost | All human comments go to Codex and the reviewer in every round |
-| Small, older models | `gpt-5.4-mini` for coding and review in #6. Coding now uses `gpt-6.2-sol`. The runner records token use |
+| Small, older models | `gpt-5.4-mini` for coding and review in task 3. Coding now uses `gpt-6.2-sol`. The runner records token use |
 | The reviewer was blind | It receives screenshots and answers each demand. Finished needs browser proof |
 
 As a local check, the new runner checks rejected both `99c37d4` and `9fc710c` and
-accepted the chess application. #6 was the first live task to use them. They cannot
+accepted the chess application. Task 3 (issue #6) was the first live task to use them. They cannot
 prove that rules, scoring or animation are right.
 
-Notes on #6, 16 December 2026:
+Notes on task 3 (issue #6), 16 December 2026:
 
 - Runs `21d82cbd`, `0a0f02c2` and `051fcb43`. The first live task with the real
   browser check and with screenshots in the review.
@@ -87,7 +87,7 @@ Notes on #6, 16 December 2026:
   tokens, about $0.75. The two reviews used 33,774 input and 10,804 output tokens,
   about $0.07. Refinement usage is unknown.
 
-Notes on #8, 16 December 2026:
+Notes on task 4 (issue #8), 16 December 2026:
 
 - Run `ead2acef`. The first live task with refinement that calls public APIs and
   the first full build with `gpt-6.2-sol`. The human named the API and its addresses
@@ -111,7 +111,7 @@ Notes on #8, 16 December 2026:
   at the owner's direction.
 - The application moved to `application/pokedex` after the merge.
 
-Notes on #10, 16 December 2026:
+Notes on task 5 (issue #10), 16 December 2026:
 
 - Runs `62fc1acf` and `6a8ebec1`. From Building to a PR ready for QA took about
   7 minutes and 5 minutes. No build got stuck.
@@ -143,7 +143,7 @@ criteria and skips the search unless it is required. All three were corrected. T
 first version only accepted addresses from one example API. It was replaced the same
 day by a general one, tried with short prompts about weather, currency, earthquakes,
 books, countries, recipes and games. Electricity prices ended without a working source
-because the API refused further calls (429). Issue #8 was the first live use.
+because the API refused further calls (429). Task 4 (issue #8) was the first live use.
 
 The last Skomar build `9fc710c` was copied unchanged to `application/skomar` on
 16 December 2026 to keep it with the other results. It is still a rejected build

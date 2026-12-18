@@ -14,19 +14,6 @@ application/node_modules/
 application/dist/
 application/.pytest_cache/
 
-# Local notes, drafts and private keys
-/CODEX_KICKOFF.md
-/HANDOFF.md
-/PLANS.md
-/exam.md
-/docs/EXAM-*.md
-/docs/REPORT-DRAFT*.md
-/docs/ISSUE-*-FLOW.md
-/docs/ISSUE-*-PROOF.md
-/docs/superpowers/
-/private-notes/
+# Private keys
 *.dpapi
 *.pem
-
-# Local code index
-/.codegraph/

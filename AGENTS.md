@@ -16,7 +16,6 @@
 - Run only one task at a time, only for the configured human author, on branch `issue-N`. Never auto-merge.
 - The agent receives no GitHub token, n8n key, host secrets, Docker socket, or unrestricted host execution. Runner tests must be independent of the agent's claim and record actual output.
 - Record local tests, mocked integrations, paid AI calls, GitHub activity and real task results separately. Never count fixtures or offline tests as real tasks.
-- If `.codegraph/` exists, use CodeGraph before searching or reading code. Do not initialize CodeGraph automatically.
 - Keep dependencies minimal and pinned. Verify current official interfaces before depending on them.
 
 ## Completion

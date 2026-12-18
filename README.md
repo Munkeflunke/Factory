@@ -7,15 +7,20 @@ A human approves every build and merges every result.
 
 ## Built by Factory
 
-| Application | Result | Made from | Run it |
-| --- | --- | --- | --- |
-| [Two-player chess](application/chess/) | Delivered | [Issue #2](https://github.com/Munkeflunke/Factory/issues/2), [PR #3](https://github.com/Munkeflunke/Factory/pull/3) | `python application/chess/app.py`, then open <http://127.0.0.1:8000> |
-| [Skomar](application/skomar/) | Rejected in human QA, [known faults](docs/EVIDENCE.md) | [Issue #4](https://github.com/Munkeflunke/Factory/issues/4), [PR #5](https://github.com/Munkeflunke/Factory/pull/5) | Open `application/skomar/index.html` |
-| [Hourglass timer](application/hourglass/) | Delivered | [Issue #6](https://github.com/Munkeflunke/Factory/issues/6), [PR #7](https://github.com/Munkeflunke/Factory/pull/7) | `python application/hourglass/app.py`, then open <http://127.0.0.1:8000> |
-| [Pokédex](application/pokedex/) | Delivered, [small data differences](docs/EVIDENCE.md) | [Issue #8](https://github.com/Munkeflunke/Factory/issues/8), [PR #9](https://github.com/Munkeflunke/Factory/pull/9) | `python -m http.server 8000 --bind 127.0.0.1 --directory application/pokedex`, then open <http://127.0.0.1:8000>. Needs internet |
-| [Artmap](application/artmap/) | Delivered | [Issue #10](https://github.com/Munkeflunke/Factory/issues/10), [PR #11](https://github.com/Munkeflunke/Factory/pull/11) | `python -m http.server 8000 --bind 127.0.0.1 --directory application/artmap`, then open <http://127.0.0.1:8000>. Needs internet |
+| Task | Application | Result | Made from | Run it |
+| --- | --- | --- | --- | --- |
+| 1 | [Two-player chess](application/chess/) | Delivered | [Issue #2](https://github.com/Munkeflunke/Factory/issues/2), [PR #3](https://github.com/Munkeflunke/Factory/pull/3) | `python application/chess/app.py`, then open <http://127.0.0.1:8000> |
+| 2 | [Skomar](application/skomar/) | Rejected in human QA, [known faults](docs/EVIDENCE.md) | [Issue #4](https://github.com/Munkeflunke/Factory/issues/4), [PR #5](https://github.com/Munkeflunke/Factory/pull/5) | Open `application/skomar/index.html` |
+| 3 | [Hourglass timer](application/hourglass/) | Delivered | [Issue #6](https://github.com/Munkeflunke/Factory/issues/6), [PR #7](https://github.com/Munkeflunke/Factory/pull/7) | `python application/hourglass/app.py`, then open <http://127.0.0.1:8000> |
+| 4 | [Pokédex](application/pokedex/) | Delivered, [small data differences](docs/EVIDENCE.md) | [Issue #8](https://github.com/Munkeflunke/Factory/issues/8), [PR #9](https://github.com/Munkeflunke/Factory/pull/9) | `python -m http.server 8000 --bind 127.0.0.1 --directory application/pokedex`, then open <http://127.0.0.1:8000>. Needs internet |
+| 5 | [Artmap](application/artmap/) | Delivered | [Issue #10](https://github.com/Munkeflunke/Factory/issues/10), [PR #11](https://github.com/Munkeflunke/Factory/pull/11) | `python -m http.server 8000 --bind 127.0.0.1 --directory application/artmap`, then open <http://127.0.0.1:8000>. Needs internet |
 
 Run one application at a time, because they share port 8000.
+
+The tasks are numbered 1–5 here, but their GitHub issues are #2, #4, #6, #8 and #10.
+GitHub numbers issues and pull requests in one shared sequence, so each pull request
+takes the number after its issue. Issue #1 was an earlier chess attempt that got stuck
+and was deleted, see the [task register](docs/EVIDENCE.md).
 
 ## How it works
 
@@ -78,11 +83,15 @@ See [all commands](runner/README.md#commands). Starting allows paid model calls.
 
 | Label | Whose turn | Meaning |
 | --- | --- | --- |
+| `Ideas` | Human | A rough idea written by the configured human |
+| `Refining` | Factory | The AI step rewrites the idea into a specification |
 | `Ready for approval` | Human | Read the specification |
 | `Approved` | Factory | Permission for one build. It does not mean the result is finished |
+| `Building` | Factory | Codex works on the task in branch `issue-N` |
 | `Waiting for you` | Human | Answer the question, then apply `Approved` |
 | `Stuck` | Human | Read the reason, then apply `Approved` to retry |
 | `Your QA` | Human | Try the result. Comment on the PR and apply `Approved` for changes, or merge it |
+| `Done` | Nobody | The PR was merged or the issue closed |
 
 Only the configured human author may apply `Approved`, and the workflow must verify the actor on the GitHub label event. Comments do not approve work. Work runs one at a time on `issue-N`; no PR is merged automatically.
 
