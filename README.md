@@ -32,6 +32,134 @@ and was deleted, see the [task register](docs/EVIDENCE.md).
 | Build | Basic A uses a manual Codex session. Basic B dispatches to the [runner](runner/README.md) over HTTP. | Only a verified human label event releases work. |
 | Review | The runner runs acceptance tests and opens browser applications in Chromium. n8n posts the evidence on a PR. | A human reviews and merges or closes the issue. |
 
+## n8n in detail
+
+n8n is the orchestrator. It holds no build logic of its own: every workflow polls
+GitHub or the runner on a schedule, decides what may happen next, and writes a label
+or a comment. The six exports are in [`n8n/workflows/`](n8n/workflows/) and are all
+saved as inactive. Setup, credentials and recovery are in [n8n/README.md](n8n/README.md).
+
+| Workflow | Used in | Trigger | Nodes | Labels it sets |
+| --- | --- | --- | ---: | --- |
+| [01 Refine issues](n8n/workflows/01-refine-issues.json) | A and B | every 5 min | 32 | `Refining`, `Ready for approval` |
+| [02 Manual dispatch](n8n/workflows/02-manual-dispatch.json) | A | every 1 min | 9 | `Building` |
+| [03 Track PR and issue](n8n/workflows/03-track-pr-and-issue.json) | A and B | every 5 min | 16 | `Your QA`, `Done` |
+| [04 Runner dispatch](n8n/workflows/basic-b/04-runner-dispatch.json) | B | every 1 min | 14 | `Building` |
+| [05 Collect runner results](n8n/workflows/basic-b/05-collect-runner-results.json) | B | every 1 min | 40 | `Waiting for you`, `Stuck`, `Your QA`, `Flagged` |
+| [06 Advisory PR review](n8n/workflows/basic-b/06-review-pull-requests.json) | B, optional | every 5 min | 27 | none, it only comments |
+
+Basic A runs 01, 02 and 03. Basic B runs 01, 03, 04 and 05, with 06 as an option.
+Never activate 02 and 04 together.
+
+### 01 Refine issues: the AI step
+
+1. **Get Ideas issues** and **Keep human Ideas issues**: read open `Ideas` issues and
+   keep the oldest one written by `FACTORY_GITHUB_AUTHOR`. Issues by anyone else are ignored.
+2. **Reserve first refinement**: in one-task mode the runner must grant a reservation
+   before any label changes.
+3. **Set Refining**.
+4. **Find public issue sources** → **Select public issue URLs** → **Fetch public issue
+   sources** → **Check public issue links**: up to four rounds of source research with the
+   [research prompt](examples/factory/research-prompt.md). The model proposes data
+   addresses, n8n calls at most five per round without credentials, and failed addresses
+   go back for correction. Only `https://` addresses with a public host name are fetched:
+   no IP addresses, ports, logins, keys or internal names. Redirects are off, and each
+   request stops after eight seconds. A self-contained idea, such as a game, skips this.
+5. **Refine with one bounded AI step**: one call to the OpenAI Responses API with the
+   [refinement prompt](examples/factory/refinement-prompt.md) as instructions, the
+   issue, the research notes and the tested responses as input. Model
+   `FACTORY_REFINEMENT_MODEL` (`gpt-4.1-mini`), strict JSON schema output with three
+   fields (`specification_markdown`, `blocking_questions`, `advice`), at most 4,000
+   output tokens, `store: false`, a 90-second timeout and no automatic retry.
+6. **Validate refinement output**: rejects anything that does not follow the six template
+   headings and the acceptance-criteria rules.
+7. **Post refined spec and questions**, then **Set Ready for approval**.
+
+A second path does the same for a human comment on a `Ready for approval` issue:
+**Poll recent issue comments** → **Deduplicate human discussion comments** → **Return
+discussion to Refining** → **Refine human discussion** → **Post revised spec** → **Return
+discussion to Ready for approval**. It is off while `FACTORY_FIRST_TASK_ONLY=1`; then the
+human edits the specification comment instead.
+
+### 02 Manual dispatch (Basic A)
+
+Reads `Approved` issues, keeps those by the configured human, and reads the label events.
+**Verify human Approved event** checks that the configured human applied the label. A
+comment or another account never counts. It then sets `Building` and posts a handoff
+comment, so the human starts the coding agent by hand on `issue-N`. One manual build runs
+at a time.
+
+### 03 Track PR and issue
+
+Matches open pull requests from `issue-N` branches to their issue and sets `Your QA`.
+A merged or closed PR, or a closed issue, sets `Done`. In one-task mode
+(`FACTORY_FIRST_TASK_ONLY=1`) it only touches the issue the runner has reserved
+(**Read authorized issue**). It never merges.
+
+### 04 Runner dispatch (Basic B)
+
+1. **Get Approved issues**, **Get approval label events**, **Verify configured human
+   approval**: the same actor check as 02.
+2. **Get task and question comments**, **Build idempotent task or answer request**: a new
+   task, or a resume with the human's answer after a question. The request carries an
+   `Idempotency-Key`, so a retried poll never starts a second build.
+3. **Submit or resume authenticated runner task**: `POST /v1/tasks` or
+   `POST /v1/tasks/{run}/resume` on the runner at `host.docker.internal:8787`, with a
+   bearer token.
+4. **Set Building after runner accepts** and **Record runner acceptance** with the run ID.
+   **Refresh approved issue** rereads the issue first, so a label changed in the meantime wins.
+
+### 05 Collect runner results (Basic B)
+
+Polls `GET /v1/results?pending=1` every minute and handles three outcomes:
+
+| Result | What 05 does |
+| --- | --- |
+| `question` | Posts the question with instructions to answer and reapply `Approved`, sets `Waiting for you` |
+| `stuck` | Posts the reason and the actual logs, sets `Stuck` and reads the label back to confirm it |
+| `done` | Opens a PR from `issue-N` with the runner's real test output, or reuses the open one, rereads the issue, sets `Your QA` and posts the summary. Changes to tests or `.github/` add `Flagged` and a warning |
+
+Each result is acknowledged to the runner (`POST /v1/results/ack`) only after GitHub
+shows it. Before posting, 05 checks for its own earlier comment, so an interrupted
+poll never posts twice.
+
+### 06 Advisory PR review (optional)
+
+For each open Factory PR in `Your QA`, 06 asks the runner on port 8788 to prepare the
+evidence for the exact tested commit (**Preview tested head**), skips commits it has
+already reviewed, and reserves the commit. **Review with structured output** sends the
+diff, acceptance criteria, human comments and browser screenshots to the review model
+(`FACTORY_REVIEW_MODEL`, `gpt-5.4-mini` in [runner/models.py](runner/models.py)), a
+different model from the coding agent. The runner validates and
+formats the answer (**Validate and format advisory**). 06 rechecks that the issue is
+still in QA and the PR head is unchanged, posts the advice as a comment and records a
+receipt. It never approves or merges. See [docs/REVIEW.md](docs/REVIEW.md).
+
+### Credentials and settings
+
+Credentials live only in n8n, never in the exports:
+
+| Credential | Used for |
+| --- | --- |
+| GitHub App | Reading issues and PRs, labels, comments, opening PRs |
+| OpenAI header auth | The AI step, source research and the review |
+| Runner bearer token (8787) | 01, 03, 04 and 05 calls to the runner |
+| Review bearer token (8788) | 06 calls to the runner |
+
+Non-secret settings come from `.env` through `docker-compose.yml`:
+`FACTORY_GITHUB_OWNER`, `FACTORY_GITHUB_REPO`, `FACTORY_GITHUB_AUTHOR`,
+`FACTORY_GITHUB_BOT`, `FACTORY_BASE_BRANCH`, `FACTORY_FIRST_TASK_ONLY`,
+`FACTORY_REFINEMENT_MODEL` and `FACTORY_REVIEW_MODEL`. See [.env.example](.env.example).
+
+### Rules every workflow follows
+
+- Exports are saved inactive. The human reviews and imports them, and activates the schedules.
+- Only issues by the configured human enter the pipeline.
+- `Approved` counts only when the GitHub label event shows the configured human as the actor.
+- Issues and the agent's output are treated as untrusted data.
+- Before a label change, the workflow rereads the issue, so a newer human change is kept.
+- No workflow merges a pull request.
+
 ## Check a local checkout
 
 From the repository root, use Python 3.11 or later and Docker Compose.
